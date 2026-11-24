@@ -163,6 +163,8 @@ function gasto(uuid: string, userId = "op1"): DocumentData {
     montoUSD: 45.5,
     numeroComprobante: "001-002-000123",
     unidadId: "EX-01",
+    metodoPago: "efectivo",
+    ...controlSistemico(),
     fechaHora: ts(0),
     estadoValidacion: "pendiente",
     validadoPor: null,
@@ -681,6 +683,16 @@ describe("despachos", () => {
 
 // =============================================================================
 describe("gastos", () => {
+  it("Sprint 4: comprobante obligatorio, método de pago válido y control sistémico", async () => {
+    await assertFails(setDoc(doc(db("op1"), `gastos/${UUID_A}`), { ...gasto(UUID_A), numeroComprobante: null }));
+    await assertFails(setDoc(doc(db("op1"), `gastos/${UUID_A}`), { ...gasto(UUID_A), numeroComprobante: "" }));
+    await assertFails(setDoc(doc(db("op1"), `gastos/${UUID_A}`), { ...gasto(UUID_A), metodoPago: "cheque" }));
+    await assertFails(setDoc(doc(db("op1"), `gastos/${UUID_A}`), { ...gasto(UUID_A), secuenciaDispositivo: 0 }));
+    await assertSucceeds(
+      setDoc(doc(db("op1"), `gastos/${UUID_A}`), { ...gasto(UUID_A), rubro: "viáticos", metodoPago: "transferencia" })
+    );
+  });
+
   it("el operador registra un gasto válido", async () => {
     await assertSucceeds(setDoc(doc(db("op1"), `gastos/${UUID_A}`), gasto(UUID_A)));
   });

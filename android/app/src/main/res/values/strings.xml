@@ -125,6 +125,30 @@
     <string name="despacho_guardado_exitoso">Despacho guardado en el dispositivo.</string>
     <string name="sufijo_usd">USD</string>
 
+    <!-- Gastos diarios (HU-06) -->
+    <string name="gastos_titulo">Gastos del día</string>
+    <string name="gastos_total_hoy">Total gastado hoy</string>
+    <string name="gastos_por_metodo">%1$s: %2$s</string>
+    <string name="gastos_nuevo">Nuevo gasto</string>
+    <string name="gastos_rubro">Rubro</string>
+    <string name="rubro_combustible">Combustible</string>
+    <string name="rubro_viaticos">Viáticos</string>
+    <string name="rubro_repuestos">Repuestos</string>
+    <string name="rubro_otros">Otros</string>
+    <string name="gastos_monto">Monto</string>
+    <string name="gastos_metodo_pago">Método de pago</string>
+    <string name="gastos_comprobante">N.º de comprobante</string>
+    <string name="gastos_comprobante_ayuda">Número de la factura o nota de venta física.</string>
+    <string name="gastos_unidad">Unidad receptora</string>
+    <string name="gastos_descripcion">Descripción</string>
+    <string name="gastos_descripcion_otros">Obligatoria para el rubro «Otros».</string>
+    <string name="gastos_btn_guardar">Registrar gasto</string>
+    <string name="gastos_guardado">Gasto guardado en el dispositivo.</string>
+    <string name="gastos_lista_titulo">Registrados hoy</string>
+    <string name="gastos_sin_registros">Aún no registra gastos hoy.</string>
+    <string name="gastos_item">%1$s · %2$s · comprobante %3$s</string>
+    <string name="menu_detalle_gastos">Registre egresos con su comprobante</string>
+
     <!-- Barra de sincronización, visible en todas las pantallas (HU-08 CA1/CA3, HU-20) -->
     <string name="sync_sin_senal">Sin señal</string>
     <string name="sync_enviando">Enviando</string>

@@ -17,6 +17,7 @@ import ec.silmay.app.data.device.SecuenciaDispositivoPreferencias
 import ec.silmay.app.data.repository.DespachoRepositoryImpl
 import ec.silmay.app.data.repository.FirestoreRegistroOperativoRepository
 import ec.silmay.app.data.repository.FunctionsAuditoriaRechazosRepository
+import ec.silmay.app.data.repository.GastoRepositoryImpl
 import ec.silmay.app.data.repository.JornadaRepositoryImpl
 import ec.silmay.app.data.repository.SincronizacionRepositoryImpl
 import ec.silmay.app.data.sync.BitacoraPendientes
@@ -35,6 +36,7 @@ import ec.silmay.app.domain.repository.AuthRepository
 import ec.silmay.app.domain.repository.CatalogoRepository
 import ec.silmay.app.domain.repository.DespachoRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
+import ec.silmay.app.domain.repository.GastoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
 import ec.silmay.app.domain.repository.NetworkMonitor
 import ec.silmay.app.domain.repository.RegistroOperativoRepository
@@ -47,6 +49,7 @@ import ec.silmay.app.domain.usecase.ObtenerHorometroReferenciaUseCase
 import ec.silmay.app.domain.usecase.PausarJornadaUseCase
 import ec.silmay.app.domain.usecase.ReanudarJornadaUseCase
 import ec.silmay.app.domain.usecase.RegistrarDespachoUseCase
+import ec.silmay.app.domain.usecase.RegistrarGastoUseCase
 import ec.silmay.app.domain.tiempo.RelojConfiable
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.CoroutineScope
@@ -259,5 +262,26 @@ object SyncModule {
     ): RegistrarDespachoUseCase = RegistrarDespachoUseCase(
         authRepository, dispositivoRepository, jornadaRepository, despachoRepository,
         catalogoRepository, secuencia, GeneradorUuidV4(), reloj
+    )
+
+    // ------------------------------------------------------------ HU-06: gastos diarios
+
+    @Provides
+    @Singleton
+    fun provideGastoRepository(
+        firestore: FirebaseFirestore,
+        registroOperativoRepository: RegistroOperativoRepository
+    ): GastoRepository = GastoRepositoryImpl(firestore, registroOperativoRepository)
+
+    @Provides
+    @Singleton
+    fun provideRegistrarGastoUseCase(
+        authRepository: AuthRepository,
+        dispositivoRepository: DispositivoRepository,
+        gastoRepository: GastoRepository,
+        secuencia: SecuenciaDispositivoRepository,
+        reloj: RelojConfiable
+    ): RegistrarGastoUseCase = RegistrarGastoUseCase(
+        authRepository, dispositivoRepository, gastoRepository, secuencia, GeneradorUuidV4(), reloj
     )
 }

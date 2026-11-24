@@ -43,8 +43,8 @@ fun <T> SelectorOpciones(
     modifier: Modifier = Modifier,
     error: String? = null
 ) {
-    // Si alguna opción no cabe en una línea con el ancho repartido, se apilan en vertical
-    // (cada una a ancho completo): nunca se parte una palabra como "Modera-da".
+    // Distribución según el texto real: todas en una fila si caben; si no, en 2 columnas; y
+    // si tampoco, apiladas a ancho completo. Nunca se parte una palabra como "Modera-da".
     val textos = opciones.map { textoDe(it) }
     val estilo = MaterialTheme.typography.labelLarge
     val medidor = rememberTextMeasurer()
@@ -53,26 +53,31 @@ fun <T> SelectorOpciones(
         EtiquetaCampo(etiqueta)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val separacion = DimensionesSilmay.SeparacionMinima
-            val anchoPorOpcion = (maxWidth - separacion * (opciones.size - 1)) / opciones.size - RELLENO_OPCION * 2
             val anchoNecesario = with(densidad) {
                 textos.maxOfOrNull { medidor.measure(it, estilo).size.width }?.toDp() ?: 0.dp
             }
-            val vertical = anchoNecesario > anchoPorOpcion
-            val contenido: @Composable (Modifier) -> Unit = { mod ->
-                opciones.forEachIndexed { i, opcion ->
-                    OpcionSelector(textos[i], opcion == seleccionado, error != null, mod) { onSeleccion(opcion) }
-                }
+            fun caben(columnas: Int) =
+                anchoNecesario <= (maxWidth - separacion * (columnas - 1)) / columnas - RELLENO_OPCION * 2
+            val columnas = when {
+                caben(opciones.size) -> opciones.size
+                opciones.size > 2 && caben(2) -> 2
+                else -> 1
             }
-            if (vertical) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(separacion)
-                ) { contenido(Modifier.fillMaxWidth()) }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(separacion)
-                ) { contenido(Modifier.weight(1f)) }
+            Column(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(separacion)
+            ) {
+                opciones.indices.chunked(columnas).forEach { fila ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(separacion)) {
+                        fila.forEach { i ->
+                            OpcionSelector(textos[i], opciones[i] == seleccionado, error != null, Modifier.weight(1f)) {
+                                onSeleccion(opciones[i])
+                            }
+                        }
+                        // La última fila incompleta conserva el ancho de columna.
+                        repeat(columnas - fila.size) { Box(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
         if (error != null) {

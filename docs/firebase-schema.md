@@ -103,8 +103,10 @@ Captura de egresos de campo.
 - `rubro` (string enum): `'combustible' | 'viáticos' | 'repuestos' | 'otros'`.
 - `descripcion` (string | null): Detalle del gasto (obligatorio si `rubro == 'otros'`).
 - `montoUSD` (number, 2 decimales): Monto positivo (`> 0`).
-- `numeroComprobante` (string | null): Número de nota de venta o factura física.
+- `numeroComprobante` (string, **obligatorio desde Sprint 4**): Número de nota de venta o factura física (rendición exacta, HU-19).
 - `unidadId` (string): Maquinaria o volqueta receptora del gasto.
+- `metodoPago` (string enum, Sprint 4): `'efectivo' | 'transferencia' | 'credito'`. Solo los pagos en efectivo salen del fondo de caja del operador (cierre de caja, HU-19).
+- `secuenciaDispositivo` (integer ≥ 1) y `controlTiempo` (map), como en `jornadas` (HU-18).
 - `fechaHora` (timestamp): Momento del desembolso.
 - `estadoValidacion` (string enum): `'pendiente' | 'validado' | 'observado'`.
 - `validadoPor` (string | null), `fechaValidacion` (timestamp | null), `comentarioValidacion` (string | null).

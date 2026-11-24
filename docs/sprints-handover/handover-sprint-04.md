@@ -1,12 +1,12 @@
 # Informe de Relevo Técnico — Sprint 4: Control sistémico, rendición de cuentas y sincronización en segundo plano
 
-> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–4 de 9 completadas.**
+> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–5 de 9 completadas.**
 
 - **Período:** 11/12/2026 – 24/12/2026 (trabajo iniciado el 24/11/2026)
 - **Desarrollador responsable:** Alejandro (`AlejandroR9AlphaCore`) con Claude Code; revisión y merge: Bryan (`papasfritasdev`)
 - **Asistente IA utilizado:** Claude Code (Opus 5.5)
 - **Puntos:** 42 comprometidos (sobre una capacidad de ~25, aceptado por el usuario). Fuente: `docs/sprints-handover/revision-sprint-03.md` §10.
-- **Puntos completados:** 21 / 42 (HU-20 suma 8 al cerrar la Fase 8)
+- **Puntos completados:** 24 / 42 (HU-20 suma 8 al cerrar la Fase 8)
 
 ---
 
@@ -18,7 +18,7 @@
 | 2 | HU-20a | Sistema de diseño móvil | — | ✅ Completada | `feature/sp4-sistema-diseno` |
 | 3 | HT-09 (parcial) | `procesarJornada`: recálculo y horómetro | 3 | ✅ Completada | `feature/sp4-procesar-jornada` |
 | 4 | HU-18 | Control sistémico de la captura | 13 | ✅ Completada | `feature/sp4-control-sistemico` |
-| 5 | HU-06 | Gastos diarios | 3 | Pendiente | `feature/sp4-gastos` |
+| 5 | HU-06 | Gastos diarios | 3 | ✅ Completada | `feature/sp4-gastos` |
 | 6 | HU-19 | Cierre de caja diario | 5 | Pendiente | `feature/sp4-cierre-caja` |
 | 7 | HU-17 | Sesión offline segura | 5 | Pendiente | `feature/sp4-sesion-segura` |
 | 8 | HU-20b | Rediseño de móvil y web | 8 | Pendiente | `feature/sp4-rediseno-ux` |
@@ -135,6 +135,25 @@
   - `scripts/sembrar-catalogos.ts`: motivos con `esFalla` y "Otro"; precios de ejemplo solo en local.
 - **Docs:** `firebase-schema.md` §2.2, §2.3, §2.10, §2.11 y `business-formulas.md` §1.2, §1.3, §5.
 
+### Fase 5: HU-06 (gastos diarios)
+- **Dominio:**
+  - `Gasto` + `RubroGasto`: literales del esquema; `viáticos` lleva tilde, como exigen las reglas.
+  - `DiaOperativo`: día en America/Guayaquil, independiente de la zona del teléfono.
+  - `GastoRepository`.
+  - `RegistrarGastoUseCase`: MSG-07 con `BigDecimal` a 2 decimales; MSG-24 para obligatorios; CA4 "otros" exige descripción; hora confiable y correlativo.
+  - `ResumenGastos`: totales por método y rubro, en `BigDecimal`.
+- **Datos:**
+  - `GastoRepositoryImpl`: escucha en vivo con `MetadataChanges.INCLUDE`; el estado "Pendiente/Sincronizado" de cada registro sale de `hasPendingWrites`.
+  - Consulta puntual para el cierre de caja.
+- **Presentación:**
+  - `GastosScreen`/`GastosViewModel`: totalizador del día (CA3), formulario sin preselecciones y lista del día con etiqueta de estado.
+  - Módulo "Gastos diarios" habilitado en el menú.
+- **Cambios de esquema** (para la rendición exacta, HU-19):
+  - `metodoPago` nuevo (solo el efectivo sale de la caja).
+  - `numeroComprobante` pasa a ser obligatorio.
+  - Reglas e índices `gastos(userId, fechaHora)` y `despachos(userId, fechaHora)`.
+- **`SelectorOpciones` mejorado:** una fila si cabe, luego 2 columnas y por último apilado.
+
 ---
 
 ## 3. Contratos de datos y esquema Firestore
@@ -228,6 +247,17 @@
 - Los precios reales de los materiales los define la administración. Hasta HU-16 (catálogos web, Sprint 5) se cargan con el script; sin precio, el despacho se bloquea con MSG-21.
 - Una jornada abierta con la versión del Sprint 3 (sin `secuenciaDispositivo`/`controlTiempo`) no se puede cerrar con la app nueva, porque las reglas lo impiden. Solo afecta datos de desarrollo.
 - `GuardarRegistroOperativoUseCase` sigue sin uso (deuda HT-14, Sprint 5). Los casos de uso de jornada y despacho validan sesión y rol por su cuenta.
+
+### Fase 5 (24/11/2026)
+
+| Verificación | Resultado |
+| :--- | :--- |
+| Android unit | **239/239** (227 + 12) |
+| Instrumentadas | **15/15** (14 + selector: sin preselección, selección única, ≥ 56 dp) |
+| Reglas | **85/85** (84 + comprobante obligatorio, método de pago y control sistémico de gastos) |
+| Recorrido en el AVD | Gasto en **modo avión** → total del día USD 45,50 al instante, etiqueta "Pendiente", barra "Sin señal · 1 pendiente" y formulario limpio → al reconectar: "Sincronizado", barra "Todo sincronizado · último envío 08:26" y documento aceptado por las reglas en el servidor |
+
+**Hallazgo de la auditoría corregido:** los 4 rubros apilados ocupaban 4 × 56 dp. El selector ahora prueba primero una grilla de 2 columnas, más compacta y sin partir palabras.
 
 ---
 

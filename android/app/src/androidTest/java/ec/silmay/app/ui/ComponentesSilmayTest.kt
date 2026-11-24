@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -29,6 +31,7 @@ import ec.silmay.app.ui.componentes.CampoCalculado
 import ec.silmay.app.ui.componentes.CampoNumerico
 import ec.silmay.app.ui.componentes.CampoSeleccion
 import ec.silmay.app.ui.componentes.CampoTexto
+import ec.silmay.app.ui.componentes.SelectorOpciones
 import ec.silmay.app.ui.componentes.SilmayScaffold
 import ec.silmay.app.ui.theme.SilmayTheme
 import androidx.compose.material3.Text
@@ -164,5 +167,21 @@ class ComponentesSilmayTest {
 
         datos = DatosBarraSincronizacion(true, EstadoSincronizacion()) {}
         regla.onNodeWithText("Todo sincronizado").assertIsDisplayed()
+    }
+
+    @Test
+    fun selectorSinPreseleccionConSeleccionUnicaYObjetivosDe56dp() {
+        var elegido by mutableStateOf<String?>(null)
+        val opciones = listOf("Combustible", "Viáticos", "Repuestos", "Otros")
+        regla.setContent {
+            SilmayTheme {
+                SelectorOpciones("Rubro", opciones, elegido, textoDe = { it }, onSeleccion = { elegido = it })
+            }
+        }
+        opciones.forEach { regla.onNodeWithText(it).assertIsNotSelected().assertHeightIsAtLeast(56.dp) }
+        regla.onNodeWithText("Repuestos").performClick()
+        regla.onNodeWithText("Repuestos").assertIsSelected()
+        regla.onNodeWithText("Otros").assertIsNotSelected()
+        assertEquals("Repuestos", elegido)
     }
 }

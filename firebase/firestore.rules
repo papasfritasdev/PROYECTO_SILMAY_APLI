@@ -333,7 +333,9 @@ service cloud.firestore {
     function gastoKeys() {
       return controlKeys().concat(validationKeys()).concat([
         'rubro', 'descripcion', 'montoUSD', 'numeroComprobante', 'unidadId', 'fechaHora',
-        'revisionCliente'
+        'revisionCliente',
+        // Sprint 4: método de pago (cuadre de caja, HU-19) y control sistémico (HU-18)
+        'metodoPago', 'secuenciaDispositivo', 'controlTiempo'
       ]);
     }
 
@@ -349,8 +351,11 @@ service cloud.firestore {
         && (incoming().rubro != 'otros' || nonEmptyString(incoming().descripcion))
         // MSG-07: monto positivo.
         && positive(incoming().montoUSD)
-        && optionalString(incoming().numeroComprobante)
+        // Rendición exacta (Sprint 4): todo egreso respaldado por un comprobante.
+        && nonEmptyString(incoming().numeroComprobante)
         && nonEmptyString(incoming().unidadId)
+        && incoming().metodoPago in ['efectivo', 'transferencia', 'credito']
+        && controlSistemicoValido(incoming())
         && incoming().fechaHora is timestamp
         && revisionInicial()
         && pendingValidationOnCreate();
