@@ -16,6 +16,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import ec.silmay.app.R
+import ec.silmay.app.presentation.caja.CierreCajaScreen
+import ec.silmay.app.presentation.caja.CierreCajaViewModel
 import ec.silmay.app.presentation.despacho.DespachoScreen
 import ec.silmay.app.presentation.despacho.DespachoViewModel
 import ec.silmay.app.presentation.gastos.GastosScreen
@@ -37,6 +39,7 @@ object Rutas {
     const val JORNADA = "jornada"
     const val DESPACHO = "despacho"
     const val GASTOS = "gastos"
+    const val CAJA = "caja"
 }
 
 /**
@@ -112,6 +115,7 @@ private fun GrafoSilmay(
                             R.string.menu_modulo_jornada -> navController.navigate(Rutas.JORNADA)
                             R.string.menu_modulo_despachos -> navController.navigate(Rutas.DESPACHO)
                             R.string.menu_modulo_gastos -> navController.navigate(Rutas.GASTOS)
+                            R.string.menu_modulo_caja -> navController.navigate(Rutas.CAJA)
                         }
                     }
                 )
@@ -131,6 +135,10 @@ private fun GrafoSilmay(
                     onVolver = { navController.popBackStack() }
                 )
             }
+        }
+        composable(Rutas.CAJA) {
+            val cajaViewModel: CierreCajaViewModel = hiltViewModel()
+            CierreCajaScreen(viewModel = cajaViewModel, onVolver = { navController.popBackStack() })
         }
         composable(Rutas.GASTOS) {
             val gastosViewModel: GastosViewModel = hiltViewModel()

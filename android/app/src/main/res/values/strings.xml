@@ -28,6 +28,8 @@
     <string name="msg_24">Complete todos los campos obligatorios para continuar.</string>
     <string name="msg_25">Ya hay una pausa en curso. Reanude el trabajo antes de registrar otra.</string>
     <string name="msg_26">La cantidad en viajes debe ser un número entero.</string>
+    <string name="msg_27">Indique el motivo de la diferencia entre el efectivo contado y el esperado.</string>
+    <string name="msg_28">La caja de este día ya fue cerrada. No se pueden registrar más cobros ni gastos con esta fecha.</string>
 
     <!-- Menú principal por rol (HU-01a CA1) -->
     <string name="menu_titulo_operador">Menú del Operador</string>
@@ -148,6 +150,34 @@
     <string name="gastos_sin_registros">Aún no registra gastos hoy.</string>
     <string name="gastos_item">%1$s · %2$s · comprobante %3$s</string>
     <string name="menu_detalle_gastos">Registre egresos con su comprobante</string>
+
+    <!-- Cierre de caja (HU-19) -->
+    <string name="caja_titulo">Cierre de caja</string>
+    <string name="caja_fecha">Día %1$s</string>
+    <string name="caja_registrado">Registrado hoy por el sistema</string>
+    <string name="caja_movimientos">%1$d despachos · %2$d gastos</string>
+    <string name="caja_saldo_inicial">Saldo inicial (cierre anterior)</string>
+    <string name="caja_cobrado_efectivo">Cobrado en efectivo</string>
+    <string name="caja_cobrado_transferencia">Cobrado por transferencia</string>
+    <string name="caja_cobrado_credito">Vendido a crédito</string>
+    <string name="caja_gastos_efectivo">Gastos pagados en efectivo</string>
+    <string name="caja_gastos_otros">Gastos por otros medios</string>
+    <string name="caja_seccion_efectivo">Efectivo en caja</string>
+    <string name="caja_esperado">Efectivo esperado</string>
+    <string name="caja_contado">Efectivo contado</string>
+    <string name="caja_diferencia">Diferencia</string>
+    <string name="caja_diferencia_aviso">El efectivo contado no coincide con el esperado. Explique el motivo.</string>
+    <string name="caja_motivo">Motivo de la diferencia</string>
+    <string name="caja_entregado">Entregado a la administración</string>
+    <string name="caja_entregado_ayuda">Opcional. Lo que quede será el saldo inicial del siguiente cierre.</string>
+    <string name="caja_btn_revisar">Revisar y cerrar caja</string>
+    <string name="caja_dialogo_titulo">Confirmar cierre de caja</string>
+    <string name="caja_saldo_final">Saldo para el siguiente cierre</string>
+    <string name="caja_irreversible">Al cerrar la caja no podrá registrar más despachos ni gastos hoy.</string>
+    <string name="caja_btn_cerrar">Cerrar caja</string>
+    <string name="caja_cerrada">La caja de este día ya está cerrada.</string>
+    <string name="menu_modulo_caja">Cierre de caja</string>
+    <string name="menu_detalle_caja">Cuadre el efectivo del día</string>
 
     <!-- Barra de sincronización, visible en todas las pantallas (HU-08 CA1/CA3, HU-20) -->
     <string name="sync_sin_senal">Sin señal</string>

@@ -34,6 +34,8 @@ Este catálogo define los textos literales que deben desplegarse en pantalla ant
 | **MSG-24** | `Complete todos los campos obligatorios para continuar.` | Formulario de captura con selecciones o datos obligatorios vacíos (sin preselección, HU-18). Agregado en Sprint 4 (HU-18); **pendiente de aprobación del equipo** (decisión D-8). | M1–M3 (Móvil) |
 | **MSG-25** | `Ya hay una pausa en curso. Reanude el trabajo antes de registrar otra.` | Intento de registrar una pausa o novedad con otra pausa abierta (HU-18). Agregado en Sprint 4 (HU-18); **pendiente de aprobación del equipo** (decisión D-8). | M1 (RF-07 / CU-04) |
 | **MSG-26** | `La cantidad en viajes debe ser un número entero.` | Despacho en `viajes` con cantidad decimal (business-formulas §5). Agregado en Sprint 4 (HU-18); **pendiente de aprobación del equipo** (decisión D-8). | M2 (RF-11 / CU-02) |
+| **MSG-27** | `Indique el motivo de la diferencia entre el efectivo contado y el esperado.` | Cierre de caja con `|diferenciaUSD| ≥ 0,01` sin `motivoDiferencia` (HU-19 CA2). Agregado en Sprint 4 (HU-19); **pendiente de aprobación del equipo** (decisión D-8). | M3 (RF-15 / CU-05) |
+| **MSG-28** | `La caja de este día ya fue cerrada. No se pueden registrar más cobros ni gastos con esta fecha.` | Despacho, gasto o segundo cierre en un día con caja cerrada (HU-19 CA3). Agregado en Sprint 4 (HU-19); **pendiente de aprobación del equipo** (decisión D-8). | M2–M3 (Móvil) |
 
 ---
 

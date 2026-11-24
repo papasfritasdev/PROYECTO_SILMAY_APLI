@@ -60,6 +60,18 @@ class DespachoRepositoryImpl(
         if (doc.exists()) mapearDespacho(doc) else null
     }
 
+    /** Solo caché: incluye los despachos capturados sin red (el cierre de caja cuadra lo capturado). */
+    override suspend fun listarDespachos(userId: String, desdeMillis: Long, hastaMillis: Long): AppResult<List<Despacho>> =
+        consultar {
+            firestore.collection(ColeccionOperativa.DESPACHOS.valor)
+                .whereEqualTo("userId", userId)
+                .whereGreaterThanOrEqualTo("fechaHora", Timestamp(Date(desdeMillis)))
+                .whereLessThan("fechaHora", Timestamp(Date(hastaMillis)))
+                .get(Source.CACHE)
+                .await()
+                .documents.filter { it.exists() }.map(::mapearDespacho)
+        }
+
     private suspend fun <T> consultar(bloque: suspend () -> T): AppResult<T> = try {
         AppResult.Success(bloque())
     } catch (e: CancellationException) {

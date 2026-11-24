@@ -41,7 +41,8 @@ data class ModuloMenu(
 internal fun modulosPorRol(@Suppress("UNUSED_PARAMETER") rol: Rol): List<ModuloMenu> = listOf(
     ModuloMenu(R.string.menu_modulo_jornada, R.string.menu_detalle_jornada, IconosSilmay.Maquinaria),
     ModuloMenu(R.string.menu_modulo_despachos, R.string.menu_detalle_despachos, IconosSilmay.Despacho),
-    ModuloMenu(R.string.menu_modulo_gastos, R.string.menu_detalle_gastos, IconosSilmay.Gastos)
+    ModuloMenu(R.string.menu_modulo_gastos, R.string.menu_detalle_gastos, IconosSilmay.Gastos),
+    ModuloMenu(R.string.menu_modulo_caja, R.string.menu_detalle_caja, IconosSilmay.Caja)
 )
 
 @StringRes

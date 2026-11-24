@@ -8,7 +8,8 @@ package ec.silmay.app.domain.model
 enum class ColeccionOperativa(val valor: String) {
     JORNADAS("jornadas"),
     DESPACHOS("despachos"),
-    GASTOS("gastos");
+    GASTOS("gastos"),
+    CIERRES_CAJA("cierresCaja");
 
     companion object {
         fun desdeValor(valor: String?): ColeccionOperativa? =

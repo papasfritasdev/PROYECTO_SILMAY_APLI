@@ -729,6 +729,86 @@ describe("gastos", () => {
 });
 
 // =============================================================================
+// =============================================================================
+describe("cierresCaja (HU-19)", () => {
+  /** Cuadre: saldo 20 + cobrado en efectivo 180 − gastos en efectivo 45,5 = 154,5. */
+  function cierre(uuid: string, cambios: DocumentData = {}): DocumentData {
+    return {
+      ...control(uuid, "op1"),
+      ...controlSistemico(),
+      fecha: "2026-12-11",
+      saldoInicialUSD: 20,
+      cobradoEfectivoUSD: 180,
+      cobradoTransferenciaUSD: 120,
+      cobradoCreditoUSD: 0,
+      gastosEfectivoUSD: 45.5,
+      gastosTransferenciaUSD: 0,
+      gastosCreditoUSD: 0,
+      cantidadDespachos: 2,
+      cantidadGastos: 1,
+      despachosIds: ["d1", "d2"],
+      gastosIds: ["g1"],
+      efectivoEsperadoUSD: 154.5,
+      efectivoContadoUSD: 154.5,
+      diferenciaUSD: 0,
+      motivoDiferencia: null,
+      entregadoUSD: 150,
+      saldoFinalUSD: 4.5,
+      estadoValidacion: "pendiente",
+      validadoPor: null,
+      fechaValidacion: null,
+      comentarioValidacion: null,
+      ...cambios
+    };
+  }
+  const ref = (uid: string) => doc(db(uid), `cierresCaja/${UUID_A}`);
+
+  it("el operador cierra su caja con el cuadre exacto", async () => {
+    await assertSucceeds(setDoc(ref("op1"), cierre(UUID_A)));
+  });
+
+  it("rechaza un efectivo esperado que no cuadra con lo registrado", async () => {
+    await assertFails(setDoc(ref("op1"), cierre(UUID_A, { efectivoEsperadoUSD: 200, efectivoContadoUSD: 200 })));
+  });
+
+  it("MSG-27: un descuadre exige motivo", async () => {
+    const faltante = { efectivoContadoUSD: 150, diferenciaUSD: -4.5, entregadoUSD: 150, saldoFinalUSD: 0 };
+    await assertFails(setDoc(ref("op1"), cierre(UUID_A, faltante)));
+    await assertSucceeds(setDoc(ref("op1"), cierre(UUID_A, { ...faltante, motivoDiferencia: "Vuelto mal entregado" })));
+  });
+
+  it("la diferencia y el saldo final deben ser los calculados", async () => {
+    await assertFails(setDoc(ref("op1"), cierre(UUID_A, { diferenciaUSD: 5 })));
+    await assertFails(setDoc(ref("op1"), cierre(UUID_A, { saldoFinalUSD: 10 })));
+  });
+
+  it("no se entrega más de lo contado ni se ocultan registros", async () => {
+    await assertFails(setDoc(ref("op1"), cierre(UUID_A, { entregadoUSD: 200, saldoFinalUSD: -45.5 })));
+    await assertFails(setDoc(ref("op1"), cierre(UUID_A, { despachosIds: ["d1"] })));
+  });
+
+  it("es inmutable para el operador; el contador lo valida; nadie lo borra", async () => {
+    await sembrar(`cierresCaja/${UUID_A}`, { ...cierre(UUID_A), syncedAtServer: ts(0) });
+    await assertFails(updateDoc(ref("op1"), { efectivoContadoUSD: 200 }));
+    await assertSucceeds(
+      updateDoc(ref("contador1"), {
+        estadoValidacion: "validado",
+        validadoPor: "contador1",
+        fechaValidacion: serverTimestamp()
+      })
+    );
+    await assertFails(deleteDoc(ref("admin1")));
+  });
+
+  it("solo el titular, su supervisor, contador y admin lo leen", async () => {
+    await sembrar(`cierresCaja/${UUID_A}`, { ...cierre(UUID_A), syncedAtServer: ts(0) });
+    await assertSucceeds(getDoc(ref("op1")));
+    await assertSucceeds(getDoc(ref("contador1")));
+    await assertFails(getDoc(ref("op2")));
+  });
+});
+
+// =============================================================================
 describe("maquinaria (HU-09)", () => {
   it("CA1: el admin registra una unidad con proximoMantenimientoHoras = base + intervalo", async () => {
     await assertSucceeds(setDoc(doc(db("admin1"), "maquinaria/EX-01"), maquina("EX-01")));

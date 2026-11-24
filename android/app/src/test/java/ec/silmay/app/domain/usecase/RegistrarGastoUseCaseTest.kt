@@ -34,6 +34,9 @@ class RegistrarGastoUseCaseTest {
     private val auth: AuthRepository = mockk()
     private val dispositivo: DispositivoRepository = mockk()
     private val repo: GastoRepository = mockk()
+    private val cierres: ec.silmay.app.domain.repository.CierreCajaRepository = mockk {
+        io.mockk.coEvery { obtenerCierre(any(), any()) } returns AppResult.Success(null)
+    }
     private val reloj = RelojProgramado()
     private val secuencia = SecuenciaEnMemoria(actual = 4)
     private val guardado = slot<Gasto>()
@@ -53,7 +56,7 @@ class RegistrarGastoUseCaseTest {
         coEvery { auth.obtenerSesionActual() } returns Fixtures.sesion
         every { dispositivo.obtenerDeviceId() } returns "dev-1"
         coEvery { repo.guardarGasto(capture(guardado)) } returns AppResult.Success("g-1")
-        useCase = RegistrarGastoUseCase(auth, dispositivo, repo, secuencia, GeneradorUuid { "g-1" }, reloj)
+        useCase = RegistrarGastoUseCase(auth, dispositivo, repo, cierres, secuencia, GeneradorUuid { "g-1" }, reloj)
     }
 
     @Test

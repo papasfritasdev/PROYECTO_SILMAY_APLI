@@ -1,6 +1,7 @@
 import { describe, it, expect, afterAll } from "vitest";
 import fft from "firebase-functions-test";
 import { registrarRechazo, RegistrarRechazoData } from "./registrarRechazo";
+import { COLECCIONES_AUDITABLES } from "./registrarRechazo";
 
 const testEnv = fft();
 
@@ -20,6 +21,10 @@ describe("Cloud Function Callable: registrarRechazo (validaciones)", () => {
 
   it("rechaza invocaciones sin autenticación", async () => {
     await expect(wrapped(valido, {})).rejects.toThrow(/Debe estar autenticado/);
+  });
+
+  it("HU-19: los cierres de caja son una colección auditable", () => {
+    expect(COLECCIONES_AUDITABLES).toContain("cierresCaja");
   });
 
   it("rechaza colecciones fuera del esquema canónico", async () => {

@@ -7,6 +7,7 @@ import ec.silmay.app.domain.model.Gasto
 import ec.silmay.app.domain.model.MetodoCobro
 import ec.silmay.app.domain.model.RubroGasto
 import ec.silmay.app.domain.repository.AuthRepository
+import ec.silmay.app.domain.repository.CierreCajaRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
 import ec.silmay.app.domain.repository.GastoRepository
 import ec.silmay.app.domain.repository.SecuenciaDispositivoRepository
@@ -42,6 +43,7 @@ class RegistrarGastoUseCase(
     private val authRepository: AuthRepository,
     private val dispositivoRepository: DispositivoRepository,
     private val gastoRepository: GastoRepository,
+    private val cierreCajaRepository: CierreCajaRepository,
     private val secuencia: SecuenciaDispositivoRepository,
     private val generadorUuid: GeneradorUuid,
     private val reloj: RelojConfiable
@@ -71,6 +73,8 @@ class RegistrarGastoUseCase(
         if (monto == null || monto.signum() <= 0) return AppResult.Error(AppMessage.MSG_07)
 
         val marca = reloj.marcar()
+        // HU-19 CA3: con la caja del día cerrada no se registran más movimientos.
+        if (cajaCerrada(cierreCajaRepository, sesion.uid, marca.millis)) return AppResult.Error(AppMessage.MSG_28)
         val numero = secuencia.reservar()
         val gasto = Gasto(
             uuid = generadorUuid.nuevo(),

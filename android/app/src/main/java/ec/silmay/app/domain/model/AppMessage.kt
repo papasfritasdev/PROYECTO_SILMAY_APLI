@@ -2,7 +2,7 @@ package ec.silmay.app.domain.model
 
 /**
  * Catálogo Oficial de Mensajes del Sistema SILMAY (UI y Validaciones).
- * Correspondencia exacta con docs/messages-catalog.md (MSG-01 a MSG-26).
+ * Correspondencia exacta con docs/messages-catalog.md (MSG-01 a MSG-28).
  * Puro Kotlin (Cero dependencias de Android SDK / UI).
  */
 enum class AppMessage(val codigo: String, val texto: String) {
@@ -31,7 +31,9 @@ enum class AppMessage(val codigo: String, val texto: String) {
     MSG_23("MSG-23", "El descuento no puede ser negativo ni igualar o superar el valor del despacho."),
     MSG_24("MSG-24", "Complete todos los campos obligatorios para continuar."),
     MSG_25("MSG-25", "Ya hay una pausa en curso. Reanude el trabajo antes de registrar otra."),
-    MSG_26("MSG-26", "La cantidad en viajes debe ser un número entero.");
+    MSG_26("MSG-26", "La cantidad en viajes debe ser un número entero."),
+    MSG_27("MSG-27", "Indique el motivo de la diferencia entre el efectivo contado y el esperado."),
+    MSG_28("MSG-28", "La caja de este día ya fue cerrada. No se pueden registrar más cobros ni gastos con esta fecha.");
 
     companion object {
         fun desdeCodigo(codigo: String): AppMessage? =

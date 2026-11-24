@@ -547,6 +547,65 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // 2.13 cierresCaja — cierre de caja diario del operador (HU-19, Sprint 4).
+    // Lo registrado lo totaliza el sistema; el operador declara el efectivo contado
+    // y lo entregado. Las reglas verifican el cuadre a 2 decimales.
+    // =========================================================================
+    function cierreKeys() {
+      return controlKeys().concat(validationKeys()).concat([
+        'revisionCliente', 'fecha', 'saldoInicialUSD',
+        'cobradoEfectivoUSD', 'cobradoTransferenciaUSD', 'cobradoCreditoUSD',
+        'gastosEfectivoUSD', 'gastosTransferenciaUSD', 'gastosCreditoUSD',
+        'cantidadDespachos', 'cantidadGastos', 'efectivoEsperadoUSD', 'efectivoContadoUSD',
+        'diferenciaUSD', 'motivoDiferencia', 'entregadoUSD', 'saldoFinalUSD',
+        'despachosIds', 'gastosIds', 'secuenciaDispositivo', 'controlTiempo'
+      ]);
+    }
+
+    function noNegativo(v) {
+      return v is number && v >= 0;
+    }
+
+    function cierreCoherente(d) {
+      return d.fecha is string && d.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && noNegativo(d.saldoInicialUSD)
+        && noNegativo(d.cobradoEfectivoUSD) && noNegativo(d.cobradoTransferenciaUSD) && noNegativo(d.cobradoCreditoUSD)
+        && noNegativo(d.gastosEfectivoUSD) && noNegativo(d.gastosTransferenciaUSD) && noNegativo(d.gastosCreditoUSD)
+        && d.cantidadDespachos is int && d.cantidadGastos is int
+        && d.despachosIds is list && d.despachosIds.size() == d.cantidadDespachos
+        && d.gastosIds is list && d.gastosIds.size() == d.cantidadGastos
+        // efectivo esperado = saldo inicial + cobrado en efectivo − gastos en efectivo
+        && d.efectivoEsperadoUSD is number
+        && math.abs(d.efectivoEsperadoUSD - (d.saldoInicialUSD + d.cobradoEfectivoUSD - d.gastosEfectivoUSD)) < 0.006
+        && noNegativo(d.efectivoContadoUSD)
+        && d.diferenciaUSD is number
+        && math.abs(d.diferenciaUSD - (d.efectivoContadoUSD - d.efectivoEsperadoUSD)) < 0.006
+        // MSG-27: un descuadre de al menos 1 centavo exige motivo.
+        && optionalString(d.motivoDiferencia)
+        && (math.abs(d.diferenciaUSD) < 0.01 || nonEmptyString(d.motivoDiferencia))
+        && noNegativo(d.entregadoUSD) && d.entregadoUSD <= d.efectivoContadoUSD
+        && d.saldoFinalUSD is number
+        && math.abs(d.saldoFinalUSD - (d.efectivoContadoUSD - d.entregadoUSD)) < 0.006;
+    }
+
+    match /cierresCaja/{cierreId} {
+      allow read: if canReadOperational();
+
+      allow create: if isMobileRole()
+        && validControlOnCreate(cierreId)
+        && incoming().keys().hasAll(cierreKeys())
+        && incoming().keys().hasOnly(cierreKeys())
+        && cierreCoherente(incoming())
+        && controlSistemicoValido(incoming())
+        && revisionInicial()
+        && pendingValidationOnCreate();
+
+      // El cierre es inmutable desde el móvil; el contador lo valida (Sprint 5, HU-13).
+      allow update: if isIdempotentRetry() || isValidValidationUpdate();
+      allow delete: if false;
+    }
+
+    // =========================================================================
     // 2.12 auditoria — append-only, escrita solo por Cloud Functions
     // (gestionarUsuario, registrarAuditoria, registrarRechazo).
     // =========================================================================

@@ -9,6 +9,7 @@ export const COLECCIONES_AUDITABLES = [
   "jornadas",
   "despachos",
   "gastos",
+  "cierresCaja",
   "maquinaria",
   "mantenimientos",
   "notificaciones",

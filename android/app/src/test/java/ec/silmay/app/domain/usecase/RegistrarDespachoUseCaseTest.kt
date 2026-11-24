@@ -33,6 +33,9 @@ class RegistrarDespachoUseCaseTest {
     private val jornadaRepository: JornadaRepository = mockk()
     private val despachoRepository: DespachoRepository = mockk()
     private val catalogoRepository: CatalogoRepository = mockk()
+    private val cierres: ec.silmay.app.domain.repository.CierreCajaRepository = mockk {
+        io.mockk.coEvery { obtenerCierre(any(), any()) } returns AppResult.Success(null)
+    }
     private val reloj = RelojProgramado(millis = Fixtures.INICIO + 3_600_000L)
     private val secuencia = SecuenciaEnMemoria(actual = 9)
     private val guardado = slot<Despacho>()
@@ -59,7 +62,7 @@ class RegistrarDespachoUseCaseTest {
         coEvery { despachoRepository.guardarDespacho(capture(guardado)) } returns AppResult.Success("desp-1")
         useCase = RegistrarDespachoUseCase(
             authRepository, dispositivoRepository, jornadaRepository, despachoRepository,
-            catalogoRepository, secuencia, GeneradorUuid { "desp-1" }, reloj
+            catalogoRepository, cierres, secuencia, GeneradorUuid { "desp-1" }, reloj
         )
     }
 

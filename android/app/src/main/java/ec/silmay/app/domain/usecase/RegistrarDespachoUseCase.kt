@@ -9,6 +9,7 @@ import ec.silmay.app.domain.model.MetodoCobro
 import ec.silmay.app.domain.model.TipoCatalogo
 import ec.silmay.app.domain.model.UnidadMedida
 import ec.silmay.app.domain.repository.AuthRepository
+import ec.silmay.app.domain.repository.CierreCajaRepository
 import ec.silmay.app.domain.repository.CatalogoRepository
 import ec.silmay.app.domain.repository.DespachoRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
@@ -115,6 +116,7 @@ class RegistrarDespachoUseCase(
     private val jornadaRepository: JornadaRepository,
     private val despachoRepository: DespachoRepository,
     private val catalogoRepository: CatalogoRepository,
+    private val cierreCajaRepository: CierreCajaRepository,
     private val secuencia: SecuenciaDispositivoRepository,
     private val generadorUuid: GeneradorUuid,
     private val reloj: RelojConfiable
@@ -158,6 +160,8 @@ class RegistrarDespachoUseCase(
         }
 
         val marca = reloj.marcar()
+        // HU-19 CA3: con la caja del día cerrada no se registran más movimientos.
+        if (cajaCerrada(cierreCajaRepository, sesion.uid, marca.millis)) return AppResult.Error(AppMessage.MSG_28)
         val numero = secuencia.reservar()
         val despacho = Despacho(
             uuid = generadorUuid.nuevo(),

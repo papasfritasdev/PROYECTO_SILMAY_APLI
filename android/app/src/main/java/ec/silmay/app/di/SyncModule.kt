@@ -14,6 +14,7 @@ import dagger.hilt.components.SingletonComponent
 import ec.silmay.app.BuildConfig
 import ec.silmay.app.data.device.DispositivoRepositoryImpl
 import ec.silmay.app.data.device.SecuenciaDispositivoPreferencias
+import ec.silmay.app.data.repository.CierreCajaRepositoryImpl
 import ec.silmay.app.data.repository.DespachoRepositoryImpl
 import ec.silmay.app.data.repository.FirestoreRegistroOperativoRepository
 import ec.silmay.app.data.repository.FunctionsAuditoriaRechazosRepository
@@ -34,6 +35,7 @@ import ec.silmay.app.data.tiempo.RelojConfiableAndroid
 import ec.silmay.app.domain.repository.AuditoriaRechazosRepository
 import ec.silmay.app.domain.repository.AuthRepository
 import ec.silmay.app.domain.repository.CatalogoRepository
+import ec.silmay.app.domain.repository.CierreCajaRepository
 import ec.silmay.app.domain.repository.DespachoRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
 import ec.silmay.app.domain.repository.GastoRepository
@@ -42,7 +44,10 @@ import ec.silmay.app.domain.repository.NetworkMonitor
 import ec.silmay.app.domain.repository.RegistroOperativoRepository
 import ec.silmay.app.domain.repository.SecuenciaDispositivoRepository
 import ec.silmay.app.domain.repository.SincronizacionRepository
+import ec.silmay.app.domain.usecase.CerrarCajaUseCase
 import ec.silmay.app.domain.usecase.CerrarJornadaUseCase
+import ec.silmay.app.domain.usecase.ConsultarCajaDelDiaUseCase
+import ec.silmay.app.domain.usecase.CuadreCaja
 import ec.silmay.app.domain.usecase.GuardarRegistroOperativoUseCase
 import ec.silmay.app.domain.usecase.IniciarJornadaUseCase
 import ec.silmay.app.domain.usecase.ObtenerHorometroReferenciaUseCase
@@ -257,11 +262,12 @@ object SyncModule {
         jornadaRepository: JornadaRepository,
         despachoRepository: DespachoRepository,
         catalogoRepository: CatalogoRepository,
+        cierreCajaRepository: CierreCajaRepository,
         secuencia: SecuenciaDispositivoRepository,
         reloj: RelojConfiable
     ): RegistrarDespachoUseCase = RegistrarDespachoUseCase(
         authRepository, dispositivoRepository, jornadaRepository, despachoRepository,
-        catalogoRepository, secuencia, GeneradorUuidV4(), reloj
+        catalogoRepository, cierreCajaRepository, secuencia, GeneradorUuidV4(), reloj
     )
 
     // ------------------------------------------------------------ HU-06: gastos diarios
@@ -279,9 +285,49 @@ object SyncModule {
         authRepository: AuthRepository,
         dispositivoRepository: DispositivoRepository,
         gastoRepository: GastoRepository,
+        cierreCajaRepository: CierreCajaRepository,
         secuencia: SecuenciaDispositivoRepository,
         reloj: RelojConfiable
     ): RegistrarGastoUseCase = RegistrarGastoUseCase(
-        authRepository, dispositivoRepository, gastoRepository, secuencia, GeneradorUuidV4(), reloj
+        authRepository, dispositivoRepository, gastoRepository, cierreCajaRepository, secuencia, GeneradorUuidV4(), reloj
+    )
+
+    // ------------------------------------------------------------ HU-19: cierre de caja
+
+    @Provides
+    @Singleton
+    fun provideCierreCajaRepository(
+        firestore: FirebaseFirestore,
+        registroOperativoRepository: RegistroOperativoRepository
+    ): CierreCajaRepository = CierreCajaRepositoryImpl(firestore, registroOperativoRepository)
+
+    @Provides
+    @Singleton
+    fun provideCuadreCaja(
+        despachoRepository: DespachoRepository,
+        gastoRepository: GastoRepository,
+        cierreCajaRepository: CierreCajaRepository
+    ): CuadreCaja = CuadreCaja(despachoRepository, gastoRepository, cierreCajaRepository)
+
+    @Provides
+    @Singleton
+    fun provideConsultarCajaDelDia(
+        authRepository: AuthRepository,
+        cierreCajaRepository: CierreCajaRepository,
+        cuadre: CuadreCaja,
+        reloj: RelojConfiable
+    ): ConsultarCajaDelDiaUseCase = ConsultarCajaDelDiaUseCase(authRepository, cierreCajaRepository, cuadre, reloj)
+
+    @Provides
+    @Singleton
+    fun provideCerrarCajaUseCase(
+        authRepository: AuthRepository,
+        dispositivoRepository: DispositivoRepository,
+        cierreCajaRepository: CierreCajaRepository,
+        cuadre: CuadreCaja,
+        secuencia: SecuenciaDispositivoRepository,
+        reloj: RelojConfiable
+    ): CerrarCajaUseCase = CerrarCajaUseCase(
+        authRepository, dispositivoRepository, cierreCajaRepository, cuadre, secuencia, GeneradorUuidV4(), reloj
     )
 }

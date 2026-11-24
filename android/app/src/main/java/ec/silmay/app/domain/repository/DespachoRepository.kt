@@ -23,4 +23,7 @@ interface DespachoRepository {
      * Obtiene un despacho específico por su UUID único.
      */
     suspend fun obtenerDespachoPorUuid(uuid: String): AppResult<Despacho?>
+
+    /** Despachos del usuario con `fechaHora` en `[desdeMillis, hastaMillis)` (cierre de caja, HU-19). */
+    suspend fun listarDespachos(userId: String, desdeMillis: Long, hastaMillis: Long): AppResult<List<Despacho>>
 }

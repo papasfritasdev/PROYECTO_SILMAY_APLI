@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "cierresCaja",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "fecha", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "jornadas",
       "queryScope": "COLLECTION",
       "fields": [
