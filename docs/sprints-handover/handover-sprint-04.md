@@ -1,6 +1,6 @@
 # Informe de Relevo Técnico — Sprint 4: Control sistémico, rendición de cuentas y sincronización en segundo plano
 
-> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–8 de 9 completadas.**
+> **Documento vivo:** se actualizó al cerrar cada fase. Estado final: **las 9 fases completadas; sprint cerrado y auditado (24/11/2026).**
 
 - **Período:** 11/12/2026 – 24/12/2026 (trabajo iniciado el 24/11/2026)
 - **Desarrollador responsable:** Alejandro (`AlejandroR9AlphaCore`) con Claude Code; revisión y merge: Bryan (`papasfritasdev`)
@@ -22,7 +22,7 @@
 | 6 | HU-19 | Cierre de caja diario | 5 | ✅ Completada | `feature/sp4-cierre-caja` |
 | 7 | HU-17 | Sesión offline segura | 5 | ✅ Completada | `feature/sp4-sesion-segura` |
 | 8 | HU-20b | Rediseño de móvil y web | 8 | ✅ Completada | `feature/sp4-rediseno-ux` |
-| 9 | — | Auditoría total del sprint | — | Pendiente | — |
+| 9 | — | Auditoría total del sprint | — | ✅ Completada | `feature/sp4-rediseno-ux` |
 
 **Diferido al Sprint 5:**
 - HU-10 y HU-11.
@@ -30,6 +30,60 @@
 - El GPS de HU-05.
 - El modo "Cabina".
 - La deuda HT-14 no imprescindible: JaCoCo y `test:rules` en el CI, el refactor de `GuardarRegistroOperativoUseCase`, el doble `collect` de `SesionViewModel`, el código muerto y las correcciones al handover del Sprint 3.
+
+---
+
+## 1.1 Auditoría total del sprint (Fase 9, 24/11/2026)
+
+**Suites ejecutadas desde cero**, con `gradlew clean` y emuladores levantados por cada suite:
+
+| Suite | Resultado |
+| :--- | :--- |
+| Android unit | **297/297** |
+| Cobertura del dominio (JaCoCo) | **97,3 %** de líneas (mínimo exigido: 70 %) |
+| Android instrumentadas (AVD Pixel_7 + emuladores) | **20/20** |
+| Android lint | 0 errores. Quedan 2 avisos `PluralsCandidate` aceptados: el texto heredado "registro(s)" y "últimos 7 días", que es fijo |
+| Security Rules | **98/98** |
+| Functions unit / integración | **60/60** / **22/22** |
+| Web unit / integración | **113/113** / **15/15**, `tsc` y `vite build` correctos |
+
+**Restricciones de CLAUDE.md verificadas:**
+- El paquete `domain` no importa Android, Compose, Firebase, Dagger ni `javax.inject`.
+- No hay `add()` de Firestore: todo usa UUID v4 + `set()`.
+- `allowBackup="false"`.
+- Sin secretos versionados.
+- Cobertura del dominio ≥ 70 %.
+
+**Trazabilidad de las 5 observaciones del revisor:**
+
+| Observación | Historia | Criterio verificado | Evidencia |
+| :--- | :--- | :--- | :--- |
+| 1. Sesión offline insegura | HU-17 | CA1 caducidad 72 h (parámetro), CA2 PIN PBKDF2 + Keystore con 5 intentos, CA3 baja → MSG-03 sin perder pendientes; política de baja y zona (D-7) | Fase 7: unit, reglas, integración y recorrido AVD completo (baja con un gasto offline aceptado y marcado) |
+| 2. Discrecionalidad del operador | HU-18 | Hora confiable, horómetro fijado, Δ vs horas, correlativo, precio por catálogo, pausas con hora del sistema, sin preselecciones | Fase 4, y `procesarJornada` en la Fase 3 |
+| 3. Rendición de cuentas exacta | HU-19 (+ HU-06) | Cuadre calculado, diferencia con motivo, día cerrado bloqueado; reglas que verifican la aritmética | Fases 5 y 6, con un cierre aceptado por las reglas en el AVD |
+| 4. Sincronización solo con la app abierta | HT-13 | WorkManager con red, backoff, detección de updates rechazados | Fase 1 (instrumentada con la app cerrada) |
+| 5. UX/UI de nivel corporativo | HU-20 | Sistema de diseño móvil, barra de sincronización, "Mis registros", web rediseñada, contraste y tamaños verificados | Fases 2 y 8 (AVD y Chrome sin interfaz) |
+
+**Hallazgos de la auditoría total:**
+1. **"0 despachos · 1 gastos" y textos similares** (lint `PluralsCandidate`). Se pasaron a plurales los conteos del cierre de caja, de la cuenta deshabilitada y del lector de pantalla del PIN.
+2. **La CI no ejecuta cobertura, reglas ni instrumentadas.** Es la deuda HT-14 diferida al Sprint 5 por decisión del usuario. Mientras tanto, cada fase midió la cobertura con JaCoCo y corrió reglas e instrumentadas localmente.
+
+**Decisiones pendientes del equipo:**
+- **Aprobar los textos MSG-19 a MSG-34** (D-8). Están en `docs/messages-catalog.md` y en `web/src/domain/constants/messages.ts`.
+- **Merge de la pila de ramas** (D-10), en este orden:
+  1. `feature/sp4-base`
+  2. `sync-segundo-plano`
+  3. `sistema-diseno`
+  4. `procesar-jornada`
+  5. `control-sistemico`
+  6. `gastos`
+  7. `cierre-caja`
+  8. `sesion-segura`
+  9. `rediseno-ux`
+
+  Cada rama contiene a la anterior; el commit WIP `ac2c2bc` está incluido y le sigue el commit final de la Fase 6.
+- **Desplegar a producción en este orden:** reglas e índices, funciones (incluidos los 4 disparadores `marcarRevisionCuenta`) y `parametros/sistema` (`horasCaducidadSesionOffline`, `toleranciaHorometroHoras`). La app móvil va después.
+- **Aviso a los operadores:** al actualizar la app se pedirá correo y contraseña una vez (MSG-34) para definir el PIN.
 
 ---
 

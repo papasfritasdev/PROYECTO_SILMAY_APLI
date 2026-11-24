@@ -163,14 +163,12 @@
     <string name="pin_titulo_confirmar">Confirme su PIN</string>
     <string name="pin_ayuda_crear">De 4 a 6 dígitos. Lo pedirá la app cada vez que la abra en este equipo, aun sin conexión.</string>
     <string name="pin_intentos_restantes">Intentos restantes: %1$d</string>
-    <string name="pin_digitos_ingresados">%1$d dígitos ingresados</string>
     <string name="pin_btn_ingresar">Ingresar</string>
     <string name="pin_btn_continuar">Continuar</string>
     <string name="pin_btn_guardar">Guardar PIN</string>
     <string name="pin_borrar">Borrar</string>
     <string name="pin_usar_contrasena">Olvidé mi PIN: usar correo y contraseña</string>
     <string name="desactivada_titulo">Cuenta deshabilitada</string>
-    <string name="desactivada_pendientes">Este equipo conserva %1$d registros pendientes de sincronizar. No se han perdido.</string>
     <string name="desactivada_sin_pendientes">Todos sus registros ya fueron enviados al servidor.</string>
     <string name="desactivada_indicacion">No puede crear registros nuevos. Entregue el equipo a la administración de SILMAY para revisar los pendientes.</string>
     <string name="desactivada_reingresar">Iniciar sesión si su cuenta fue reactivada</string>
@@ -206,7 +204,6 @@
     <string name="caja_titulo">Cierre de caja</string>
     <string name="caja_fecha">Día %1$s</string>
     <string name="caja_registrado">Registrado hoy por el sistema</string>
-    <string name="caja_movimientos">%1$d despachos · %2$d gastos</string>
     <string name="caja_saldo_inicial">Saldo inicial (cierre anterior)</string>
     <string name="caja_cobrado_efectivo">Cobrado en efectivo</string>
     <string name="caja_cobrado_transferencia">Cobrado por transferencia</string>
@@ -275,4 +272,21 @@
     <string name="login_correo">Correo electrónico</string>
     <string name="login_contrasena">Contraseña</string>
     <string name="login_boton">Ingresar</string>
+    <!-- Plurales de HU-17 y HU-19 ("1 gasto", no "1 gastos"). -->
+    <plurals name="pin_digitos_ingresados">
+        <item quantity="one">%1$d dígito ingresado</item>
+        <item quantity="other">%1$d dígitos ingresados</item>
+    </plurals>
+    <plurals name="desactivada_pendientes">
+        <item quantity="one">Este equipo conserva %1$d registro pendiente de sincronizar. No se ha perdido.</item>
+        <item quantity="other">Este equipo conserva %1$d registros pendientes de sincronizar. No se han perdido.</item>
+    </plurals>
+    <plurals name="caja_despachos">
+        <item quantity="one">%1$d despacho</item>
+        <item quantity="other">%1$d despachos</item>
+    </plurals>
+    <plurals name="caja_gastos">
+        <item quantity="one">%1$d gasto</item>
+        <item quantity="other">%1$d gastos</item>
+    </plurals>
 </resources>

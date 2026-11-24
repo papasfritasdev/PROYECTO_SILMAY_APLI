@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import ec.silmay.app.R
 import ec.silmay.app.domain.model.AppMessage
@@ -44,7 +45,7 @@ fun CuentaDesactivadaScreen(
             MensajeEstado(AppMessage.MSG_03.texto, TipoMensaje.ERROR)
             TarjetaSeccion {
                 Text(
-                    if (pendientes > 0) stringResource(R.string.desactivada_pendientes, pendientes)
+                    if (pendientes > 0) pluralStringResource(R.plurals.desactivada_pendientes, pendientes, pendientes)
                     else stringResource(R.string.desactivada_sin_pendientes),
                     style = MaterialTheme.typography.bodyLarge
                 )

@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ec.silmay.app.R
@@ -150,7 +151,8 @@ private fun Registrado(resumen: ResumenCaja) {
     TarjetaSeccion(titulo = stringResource(R.string.caja_registrado)) {
         Text(
             stringResource(R.string.campo_calculado) + " · " +
-                stringResource(R.string.caja_movimientos, t.cantidadDespachos, t.cantidadGastos),
+                pluralStringResource(R.plurals.caja_despachos, t.cantidadDespachos, t.cantidadDespachos) + " · " +
+                pluralStringResource(R.plurals.caja_gastos, t.cantidadGastos, t.cantidadGastos),
             style = MaterialTheme.typography.bodyMedium,
             color = PaletaSilmay.Pizarra600
         )

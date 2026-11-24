@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -136,7 +137,7 @@ fun PinScreen(
 
 @Composable
 private fun Puntos(cantidad: Int) {
-    val descripcion = stringResource(R.string.pin_digitos_ingresados, cantidad)
+    val descripcion = pluralStringResource(R.plurals.pin_digitos_ingresados, cantidad, cantidad)
     Row(
         modifier = Modifier
             .fillMaxWidth()
