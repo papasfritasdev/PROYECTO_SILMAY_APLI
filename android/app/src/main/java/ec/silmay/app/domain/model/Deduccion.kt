@@ -9,7 +9,11 @@ data class Coordenadas(
 )
 
 /**
- * Tiempo improductivo o novedad mecánica durante el turno de trabajo (docs/firebase-schema.md §2.2).
+ * Tiempo improductivo o novedad mecánica durante el turno (docs/firebase-schema.md §2.2).
+ *
+ * HU-18: la duración no la digita el operador. Se registra con "Pausar" ([inicioMillis])
+ * y "Reanudar" ([finMillis]) usando la hora confiable, y el sistema calcula
+ * [duracionHoras]. Una pausa en curso tiene `finMillis == null` y duración 0.
  * Puro Kotlin (Clean Architecture).
  */
 data class Deduccion(
@@ -19,5 +23,9 @@ data class Deduccion(
     val esFalla: Boolean = false,
     val severidad: SeveridadFalla? = null,
     val descripcion: String? = null,
-    val coordenadas: Coordenadas? = null
-)
+    val coordenadas: Coordenadas? = null,
+    val inicioMillis: Long? = null,
+    val finMillis: Long? = null
+) {
+    val enCurso: Boolean get() = inicioMillis != null && finMillis == null
+}

@@ -1,8 +1,14 @@
 package ec.silmay.app.domain.model
 
+import ec.silmay.app.domain.tiempo.MarcaTiempo
+
 /**
  * Entidad de dominio que representa una venta y despacho de pétreos (docs/firebase-schema.md §2.3).
  * Colección: despachos
+ *
+ * HU-18 CA5: el valor no lo fija el operador. `valorCatalogoUSD = cantidad × precioUnitarioUSD`
+ * del catálogo de materiales y `valorUSD = valorCatalogoUSD − descuentoUSD`; un descuento
+ * exige motivo y queda visible para el contador.
  * Puro Kotlin (Clean Architecture).
  */
 data class Despacho(
@@ -24,5 +30,12 @@ data class Despacho(
     val userId: String,
     val deviceId: String,
     val zona: String,
-    val createdAtClientMillis: Long = System.currentTimeMillis()
+    val createdAtClientMillis: Long,
+    // Control sistémico (HU-18)
+    val precioUnitarioUSD: Double = 0.0,
+    val valorCatalogoUSD: Double = 0.0,
+    val descuentoUSD: Double = 0.0,
+    val motivoDescuento: String? = null,
+    val secuenciaDispositivo: Long = 0,
+    val controlTiempo: MarcaTiempo? = null
 )

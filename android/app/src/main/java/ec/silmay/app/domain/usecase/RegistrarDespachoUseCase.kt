@@ -4,39 +4,108 @@ import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.Despacho
 import ec.silmay.app.domain.model.EstadoValidacion
+import ec.silmay.app.domain.model.ItemCatalogo
 import ec.silmay.app.domain.model.MetodoCobro
+import ec.silmay.app.domain.model.TipoCatalogo
 import ec.silmay.app.domain.model.UnidadMedida
 import ec.silmay.app.domain.repository.AuthRepository
+import ec.silmay.app.domain.repository.CatalogoRepository
 import ec.silmay.app.domain.repository.DespachoRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
+import ec.silmay.app.domain.repository.SecuenciaDispositivoRepository
 import ec.silmay.app.domain.sync.GeneradorUuid
-import ec.silmay.app.domain.sync.Reloj
+import ec.silmay.app.domain.tiempo.RelojConfiable
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 /**
- * Parámetros para el registro de una venta y despacho de material pétreo (HU-03).
+ * Parámetros del despacho (HU-03, HU-18). Las selecciones son anulables porque el
+ * formulario no preselecciona nada: una selección faltante es MSG-24. No hay "valorUSD":
+ * el valor lo calcula el sistema con el precio de catálogo.
  */
 data class RegistrarDespachoParams(
-    val materialId: String,
-    val unidadMedida: UnidadMedida,
-    val cantidad: Double,
-    val clienteId: String,
-    val volquetaId: String,
+    val materialId: String?,
+    val unidadMedida: UnidadMedida?,
+    val cantidad: Double?,
+    val clienteId: String?,
+    val volquetaId: String?,
+    val metodoCobro: MetodoCobro?,
     val lugarId: String? = null,
-    val metodoCobro: MetodoCobro,
-    val valorUSD: Double,
-    val fechaHoraMillis: Long? = null
+    val descuentoUSD: Double = 0.0,
+    val motivoDescuento: String? = null
+)
+
+/** Valores calculados por el sistema para un despacho (USD, 2 decimales). */
+data class CotizacionDespacho(
+    val precioUnitarioUSD: BigDecimal,
+    val valorCatalogoUSD: BigDecimal,
+    val descuentoUSD: BigDecimal,
+    val valorTotalUSD: BigDecimal
 )
 
 /**
- * Caso de Uso: Registro de venta y despacho de pétreos (HU-03).
+ * Cálculo del valor de un despacho (HU-18 CA5, business-formulas §5: USD con 2 decimales
+ * y BigDecimal). Lo usan la vista previa del formulario y el caso de uso.
+ * Puro Kotlin.
+ */
+object CotizadorDespacho {
+
+    private fun usd(valor: BigDecimal): BigDecimal = valor.setScale(2, RoundingMode.HALF_UP)
+
+    /**
+     * Valores del despacho sin exigir el motivo del descuento (vista previa del formulario).
+     * Errores: MSG-24 cantidad, MSG-26 viajes no enteros, MSG-21 sin precio, MSG-23 descuento.
+     */
+    fun calcular(
+        material: ItemCatalogo,
+        unidad: UnidadMedida,
+        cantidad: Double,
+        descuento: Double
+    ): AppResult<CotizacionDespacho> {
+        if (cantidad <= 0.0) return AppResult.Error(AppMessage.MSG_24)
+        if (unidad == UnidadMedida.VIAJES && cantidad % 1.0 != 0.0) return AppResult.Error(AppMessage.MSG_26)
+
+        val precio = material.precioPara(unidad) ?: return AppResult.Error(AppMessage.MSG_21)
+        val precioUnitario = usd(BigDecimal.valueOf(precio))
+        val valorCatalogo = usd(precioUnitario.multiply(BigDecimal.valueOf(cantidad)))
+        val montoDescuento = usd(BigDecimal.valueOf(descuento))
+
+        if (montoDescuento.signum() < 0 || montoDescuento >= valorCatalogo) {
+            return AppResult.Error(AppMessage.MSG_23)
+        }
+        val total = valorCatalogo.subtract(montoDescuento)
+        // Con descuento < valor de catálogo el total siempre es > 0; MSG-07 por defensa.
+        if (total.signum() <= 0) return AppResult.Error(AppMessage.MSG_07)
+
+        return AppResult.Success(CotizacionDespacho(precioUnitario, valorCatalogo, montoDescuento, total))
+    }
+
+    /** Cotización definitiva: además exige motivo si hay descuento (MSG-22). */
+    fun cotizar(
+        material: ItemCatalogo,
+        unidad: UnidadMedida,
+        cantidad: Double,
+        descuento: Double,
+        motivoDescuento: String?
+    ): AppResult<CotizacionDespacho> {
+        val calculo = calcular(material, unidad, cantidad, descuento)
+        if (calculo is AppResult.Success && calculo.data.descuentoUSD.signum() > 0 && motivoDescuento.isNullOrBlank()) {
+            return AppResult.Error(AppMessage.MSG_22)
+        }
+        return calculo
+    }
+}
+
+/**
+ * Caso de Uso: registro de venta y despacho de pétreos (HU-03, HU-18).
  *
- * Validaciones:
- * - cantidad > 0 (RF-12).
- * - valorUSD > 0 (MSG-07).
- * - Hereda automáticamente el frente de extracción (lugarId) de la jornada activa (HU-03 CA1).
- * - Genera UUID v4 criptográfico y almacena en disco con estadoValidacion = 'pendiente' (CA1, CA4).
- * - Control de excepciones de almacenamiento lleno (MSG-04) sin descartar datos digitados (CA3).
+ * - Sin preselecciones: material, unidad, cantidad, cliente, volqueta y método de cobro son
+ *   obligatorios (MSG-24).
+ * - Valor = cantidad × precio de catálogo; descuento solo con motivo (MSG-21/22/23/26).
+ * - Lugar heredado de la jornada activa (HU-03 CA1).
+ * - Hora confiable, correlativo del dispositivo, UUID v4 y metadatos (CA4).
+ * - Control de almacenamiento lleno (MSG-04) sin descartar lo digitado (CA3).
  *
  * Puro Kotlin (Clean Architecture estricta).
  */
@@ -45,60 +114,82 @@ class RegistrarDespachoUseCase(
     private val dispositivoRepository: DispositivoRepository,
     private val jornadaRepository: JornadaRepository,
     private val despachoRepository: DespachoRepository,
+    private val catalogoRepository: CatalogoRepository,
+    private val secuencia: SecuenciaDispositivoRepository,
     private val generadorUuid: GeneradorUuid,
-    private val reloj: Reloj
+    private val reloj: RelojConfiable
 ) {
     suspend operator fun invoke(params: RegistrarDespachoParams): AppResult<Despacho> {
         val sesion = authRepository.obtenerSesionActual()
             ?: return AppResult.Error(AppMessage.MSG_18)
-
-        // Validación de campos requeridos
-        if (params.materialId.isBlank() || params.clienteId.isBlank() || params.volquetaId.isBlank() || params.cantidad <= 0.0) {
-            return AppResult.Error(AppMessage.MSG_18)
+        if (!sesion.estado || !sesion.rol.habilitadoEnMovil) {
+            return AppResult.Error(AppMessage.MSG_13)
         }
 
-        // Validación de valor monetario (MSG-07)
-        if (params.valorUSD <= 0.0) {
-            return AppResult.Error(AppMessage.MSG_07)
+        val materialId = params.materialId?.trim().orEmpty()
+        val clienteId = params.clienteId?.trim().orEmpty()
+        val volquetaId = params.volquetaId?.trim().orEmpty()
+        val unidad = params.unidadMedida
+        val cantidad = params.cantidad
+        val metodoCobro = params.metodoCobro
+        if (materialId.isEmpty() || clienteId.isEmpty() || volquetaId.isEmpty() ||
+            unidad == null || cantidad == null || metodoCobro == null
+        ) {
+            return AppResult.Error(AppMessage.MSG_24)
         }
 
-        // HU-03 CA1: Herencia de lugar de la jornada activa
-        val lugarFinal = if (!params.lugarId.isNullOrBlank()) {
-            params.lugarId.trim()
-        } else {
-            val jornadaActivaResult = jornadaRepository.obtenerJornadaAbierta(sesion.uid)
-            val jornadaActiva = (jornadaActivaResult as? AppResult.Success)?.data
-            jornadaActiva?.lugarId ?: return AppResult.Error(AppMessage.MSG_18)
+        // HU-03 CA1: el lugar se hereda de la jornada activa.
+        val lugarId = params.lugarId?.trim()?.ifEmpty { null }
+            ?: (jornadaRepository.obtenerJornadaAbierta(sesion.uid) as? AppResult.Success)?.data?.lugarId
+            ?: return AppResult.Error(AppMessage.MSG_24)
+
+        val materiales = (catalogoRepository.obtenerItems(TipoCatalogo.MATERIALES) as? AppResult.Success)?.data
+            ?: return AppResult.Error(AppMessage.MSG_18)
+        val material = materiales.firstOrNull { it.id == materialId }
+            ?: return AppResult.Error(AppMessage.MSG_24)
+
+        val cotizacion = when (
+            val resultado = CotizadorDespacho.cotizar(
+                material, unidad, cantidad, params.descuentoUSD, params.motivoDescuento
+            )
+        ) {
+            is AppResult.Success -> resultado.data
+            is AppResult.Error -> return resultado
         }
 
-        val deviceId = dispositivoRepository.obtenerDeviceId()
-        val fechaHora = params.fechaHoraMillis ?: reloj.ahoraMillis()
-        val uuid = generadorUuid.nuevo()
-
-        val nuevoDespacho = Despacho(
-            uuid = uuid,
-            materialId = params.materialId.trim(),
-            unidadMedida = params.unidadMedida,
-            cantidad = params.cantidad,
-            clienteId = params.clienteId.trim(),
-            volquetaId = params.volquetaId.trim(),
-            lugarId = lugarFinal,
-            metodoCobro = params.metodoCobro,
-            valorUSD = params.valorUSD,
-            fechaHoraMillis = fechaHora,
+        val marca = reloj.marcar()
+        val numero = secuencia.reservar()
+        val despacho = Despacho(
+            uuid = generadorUuid.nuevo(),
+            materialId = materialId,
+            unidadMedida = unidad,
+            cantidad = cantidad,
+            clienteId = clienteId,
+            volquetaId = volquetaId,
+            lugarId = lugarId,
+            metodoCobro = metodoCobro,
+            valorUSD = cotizacion.valorTotalUSD.toDouble(),
+            fechaHoraMillis = marca.millis,
             estadoValidacion = EstadoValidacion.PENDIENTE,
-            validadoPor = null,
-            fechaValidacionMillis = null,
-            comentarioValidacion = null,
             userId = sesion.uid,
-            deviceId = deviceId,
+            deviceId = dispositivoRepository.obtenerDeviceId(),
             zona = sesion.zonaAsignada,
-            createdAtClientMillis = reloj.ahoraMillis()
+            createdAtClientMillis = marca.millis,
+            precioUnitarioUSD = cotizacion.precioUnitarioUSD.toDouble(),
+            valorCatalogoUSD = cotizacion.valorCatalogoUSD.toDouble(),
+            descuentoUSD = cotizacion.descuentoUSD.toDouble(),
+            motivoDescuento = params.motivoDescuento?.trim()?.ifEmpty { null }
+                ?.takeIf { cotizacion.descuentoUSD.signum() > 0 },
+            secuenciaDispositivo = numero,
+            controlTiempo = marca
         )
 
-        return when (val guardado = despachoRepository.guardarDespacho(nuevoDespacho)) {
-            is AppResult.Success -> AppResult.Success(nuevoDespacho)
-            is AppResult.Error -> AppResult.Error(guardado.message, guardado.throwable)
+        return when (val guardado = despachoRepository.guardarDespacho(despacho)) {
+            is AppResult.Success -> AppResult.Success(despacho)
+            is AppResult.Error -> {
+                secuencia.liberar(numero)
+                AppResult.Error(guardado.message, guardado.throwable)
+            }
         }
     }
 }

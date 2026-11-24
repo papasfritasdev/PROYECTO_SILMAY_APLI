@@ -1,12 +1,12 @@
 # Informe de Relevo Técnico — Sprint 4: Control sistémico, rendición de cuentas y sincronización en segundo plano
 
-> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–3 de 9 completadas.**
+> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–4 de 9 completadas.**
 
 - **Período:** 11/12/2026 – 24/12/2026 (trabajo iniciado el 24/11/2026)
 - **Desarrollador responsable:** Alejandro (`AlejandroR9AlphaCore`) con Claude Code; revisión y merge: Bryan (`papasfritasdev`)
 - **Asistente IA utilizado:** Claude Code (Opus 5.5)
 - **Puntos:** 42 comprometidos (sobre una capacidad de ~25, aceptado por el usuario). Fuente: `docs/sprints-handover/revision-sprint-03.md` §10.
-- **Puntos completados:** 8 / 42 (HU-20 suma 8 al cerrar la Fase 8)
+- **Puntos completados:** 21 / 42 (HU-20 suma 8 al cerrar la Fase 8)
 
 ---
 
@@ -17,7 +17,7 @@
 | 1 | HT-13 | Sincronización en segundo plano + detección de updates rechazados | 5 | ✅ Completada | `feature/sp4-sync-segundo-plano` |
 | 2 | HU-20a | Sistema de diseño móvil | — | ✅ Completada | `feature/sp4-sistema-diseno` |
 | 3 | HT-09 (parcial) | `procesarJornada`: recálculo y horómetro | 3 | ✅ Completada | `feature/sp4-procesar-jornada` |
-| 4 | HU-18 | Control sistémico de la captura | 13 | Pendiente | `feature/sp4-control-sistemico` |
+| 4 | HU-18 | Control sistémico de la captura | 13 | ✅ Completada | `feature/sp4-control-sistemico` |
 | 5 | HU-06 | Gastos diarios | 3 | Pendiente | `feature/sp4-gastos` |
 | 6 | HU-19 | Cierre de caja diario | 5 | Pendiente | `feature/sp4-cierre-caja` |
 | 7 | HU-17 | Sesión offline segura | 5 | Pendiente | `feature/sp4-sesion-segura` |
@@ -107,6 +107,34 @@
   - `test/integration/procesarJornada.integration.test.ts`: 6 contra el emulador, incluidas la reentrega, la concurrencia y valores alterados.
 - Docs: `cloud-functions.md` §2.1 y `firebase-schema.md` §2.2.
 
+### Fase 4: HU-18 (control sistémico, sin discrecionalidad del operador)
+
+| CA | Cómo lo controla el sistema | Dónde |
+| :--- | :--- | :--- |
+| CA1 horómetro inicial | Referencia = máx(`maquinaria.horometroActual`, último cierre local); un valor distinto exige motivo (MSG-20) y marca revisión | `ObtenerHorometroReferenciaUseCase`, `IniciarJornadaUseCase`, reglas (`horometroAjustado` → motivo) |
+| CA2 Δ horómetro vs horas | Efectivas − tol ≤ Δ ≤ brutas + tol (tol en `parametros/sistema`, 1 h por defecto); fuera de rango marca revisión en el móvil **y** en el servidor | `CalculadoraJornada.evaluarCoherenciaHorometro`, `procesarJornada` |
+| CA3 hora confiable | Ancla = `iat` del token de Firebase (hora del servidor) + `elapsedRealtime`; reloj alterado > 5 min, o retroceso sin ancla, → `reloj-sospechoso`. Inicio, pausas, salida y despacho: hora del sistema, nunca digitada | `domain/tiempo/RelojConfiable.kt`, `data/tiempo/RelojConfiableAndroid.kt`, `TareasAlConectar` |
+| CA4 correlativo | `secuenciaDispositivo` por instalación, persistente, seguro ante concurrencia; se libera si el guardado falla | `SecuenciaDispositivoPreferencias`; reglas exigen int ≥ 1 e inmutable |
+| CA5 precio por catálogo | `valorUSD = cantidad × precio − descuento`; descuento solo con motivo (MSG-22/23); material sin precio (MSG-21); viajes enteros (MSG-26) | `CotizadorDespacho` (BigDecimal), reglas `valorDespachoCoherente` |
+| Sin preselecciones | Máquina, frente, material, unidad, cliente, volqueta y método de cobro empiezan vacíos (MSG-24); tras guardar se limpia todo | `JornadaViewModel`, `DespachoViewModel`, `CampoSeleccion`/`SelectorOpciones` |
+| Deducciones | "Pausar/Reanudar" con hora del sistema, persistidas al instante (ya no se pierden si se cierra la app); "es falla" la decide el catálogo; se guarda el ID del motivo | `PausarJornadaUseCase`, `ReanudarJornadaUseCase`, `ReglasPausa` |
+
+- **También corregido** (deuda del Sprint 3 absorbida):
+  - Se eliminaron el ajuste de hora de 2d55403 y el piso de 0,1 h. Una duración real menor a 6 min da MSG-19.
+  - Catálogos: se descargan del servidor tras el login y al recuperar la red (`CatalogoRepository.actualizarDesdeServidor`, HU-07 CA2/CA4).
+  - `Jornada`/`Despacho` ya no usan `System.currentTimeMillis()` por defecto en el dominio.
+- **Mensajes nuevos:** MSG-19 a MSG-26 en `docs/messages-catalog.md`, `AppMessage` y `strings.xml`, **pendientes de tu aprobación (D-8)**.
+- **Pantallas (sistema de diseño):**
+  - `AperturaJornadaScreen`.
+  - `JornadaEnCursoScreen`: reemplaza a `CierreJornadaScreen`; resumen, pausas, cierre en dos pasos con confirmación y cálculo del sistema.
+  - `DespachoScreen`: valores calculados en vivo, descuento opcional con motivo.
+  - Componentes nuevos: `SelectorOpciones` (se apila si el texto no cabe), `FilaInterruptor` y `CampoCalculado(compacto)`.
+- **Servidor:**
+  - Reglas: campos HU-18 de jornadas y despachos, aritmética del valor, catálogos con precio/`esFalla` y `toleranciaHorometroHoras`.
+  - `procesarJornada`: coherencia Δ, `reloj-sospechoso` y `horometro-ajustado`.
+  - `scripts/sembrar-catalogos.ts`: motivos con `esFalla` y "Otro"; precios de ejemplo solo en local.
+- **Docs:** `firebase-schema.md` §2.2, §2.3, §2.10, §2.11 y `business-formulas.md` §1.2, §1.3, §5.
+
 ---
 
 ## 3. Contratos de datos y esquema Firestore
@@ -177,6 +205,30 @@
 
 **Para el Sprint 5:** un barrido programado que reprocese las jornadas `cerrada` + `procesada == false` antiguas, como red de seguridad adicional a los reintentos.
 
+### Fase 4 (24/11/2026)
+
+| Verificación | Resultado |
+| :--- | :--- |
+| Android unit | **227/227** (172 + 55: hora confiable, apertura, pausas, cierre, cotizador, despacho, reloj y secuencia persistentes, tareas al conectar, repositorios, ViewModels) |
+| Cobertura del dominio (JaCoCo) | **97,4 %** de líneas (usecase 97 %, model 98 %, tiempo 100 %, sync 100 %) |
+| Instrumentadas (AVD + emuladores) | **14/14** |
+| Reglas | **84/84** (78 + 6 de HU-18) |
+| Functions unit / integración | **54/54** / **20/20** |
+| Recorrido real en el AVD (login real contra emuladores con catálogos sembrados) | Apertura sin preselecciones (MSG-24 al intentar), referencia 2 500,0 h con candado, coma decimal normalizada → pausa por falla crítica (selector, descripción) sincronizada por el servidor (revisión 2) → reanudar → MSG-12 legítimo con una jornada de 7 min → cierre: diálogo con el cálculo del sistema → sellado: **`procesarJornada` procesó la jornada (revisión 4, coherente, falla crítica) y el horómetro de EX-01 pasó a 2 500,3** → despacho: precio 15,00 USD/m³, valor 187,50, descuento 7,50 → MSG-22 sin motivo → guardado aceptado por las reglas (correlativo 2) y formulario limpio |
+
+**Hallazgos de la auditoría corregidos antes del commit:**
+1. **MSG-19 se evaluaba sobre la duración ya redondeada:** 5,4 min pasaban como 0,1 h, mientras el mensaje dice "6 minutos". Ahora se compara la duración real; hay una prueba de 5 min 50 s.
+2. **"Moderada" y "Transferencia" se partían en dos líneas** en el selector. Ahora el selector mide el texto real y, si no cabe, apila las opciones a ancho completo.
+3. **La banda "Complete los campos" seguía visible tras completarlos.** Ahora cualquier cambio la retira, y las marcas por campo se mantienen.
+4. **En el diálogo de cierre, la leyenda le quitaba ancho a la etiqueta.** Ahora `CampoCalculado(compacto)` muestra solo el candado y una leyenda común arriba.
+5. **El fixture instrumentado de jornada no traía `controlTiempo`:** la regla nueva rechazó la apertura. Era la prueba, no la app; se corrigió el fixture.
+
+**Limitaciones y notas:**
+- La prueba de reloj alterado se cubre con pruebas unitarias y de integración. En el AVD no se puede cambiar la hora sin root.
+- Los precios reales de los materiales los define la administración. Hasta HU-16 (catálogos web, Sprint 5) se cargan con el script; sin precio, el despacho se bloquea con MSG-21.
+- Una jornada abierta con la versión del Sprint 3 (sin `secuenciaDispositivo`/`controlTiempo`) no se puede cerrar con la app nueva, porque las reglas lo impiden. Solo afecta datos de desarrollo.
+- `GuardarRegistroOperativoUseCase` sigue sin uso (deuda HT-14, Sprint 5). Los casos de uso de jornada y despacho validan sesión y rol por su cuenta.
+
 ---
 
 ## 5. Puntos de integración y advertencias
@@ -188,6 +240,7 @@
 - Los campos numéricos guardan siempre punto decimal: los ViewModels pueden seguir usando `toDoubleOrNull()`.
 - `maquinaria.horometroActual` ya avanza con cada cierre procesado: HU-18 puede usarlo como horómetro de referencia (junto con el último cierre local aún no sincronizado).
 - Para leer el resultado del control en el servidor, usar `jornadas.validacionServidor` (la web lo mostrará en el Sprint 5).
+- Todo registro operativo nuevo (p. ej. gastos en la Fase 5, cierres de caja en la Fase 6) debe llevar `secuenciaDispositivo` (`SecuenciaDispositivoRepository.reservar()`, que se libera si el guardado falla) y `controlTiempo` (`RelojConfiable.marcar()`). La hora del evento nunca se digita.
 
 ---
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Timestamp } from "firebase-admin/firestore";
-import { DatosCierre, debeProcesarse, milisegundos, planificarProcesamiento, redondear1 } from "./procesarJornada";
+import { DatosCierre, debeProcesarse, extraerCierre, milisegundos, planificarProcesamiento, redondear1, toleranciaDe } from "./procesarJornada";
 
 const HORA = 3_600_000;
 const INICIO = Date.UTC(2026, 11, 11, 12, 0, 0);
@@ -17,6 +17,8 @@ function cierre(cambios: Partial<DatosCierre> = {}): DatosCierre {
     horasRestadas: 1,
     horasEfectivas: 7,
     deltaHorometro: 7.5,
+    relojSospechoso: false,
+    horometroAjustado: false,
     ...cambios
   };
 }
@@ -142,5 +144,37 @@ describe("milisegundos — Timestamp sin depender de admin.firestore", () => {
     expect(milisegundos(null)).toBeNull();
     expect(milisegundos("2026-12-11")).toBeNull();
     expect(milisegundos({ toMillis: () => "x" })).toBeNull();
+  });
+});
+
+describe("HU-18 — control sistémico en el servidor", () => {
+  it("Δ fuera del rango [efectivas − tol, brutas + tol] se marca", () => {
+    // Brutas 8, efectivas 7, tolerancia 1: válido entre 6 y 9.
+    expect(planificarProcesamiento(cierre({ horometroFinal: 1009, deltaHorometro: 9 }), 1000).validacion.coherente).toBe(true);
+    expect(planificarProcesamiento(cierre({ horometroFinal: 1006, deltaHorometro: 6 }), 1000).validacion.coherente).toBe(true);
+    expect(planificarProcesamiento(cierre({ horometroFinal: 1009.2, deltaHorometro: 9.2 }), 1000).validacion.motivos)
+      .toEqual(["delta-supera-jornada"]);
+    expect(planificarProcesamiento(cierre({ horometroFinal: 1005.8, deltaHorometro: 5.8 }), 1000).validacion.motivos)
+      .toEqual(["delta-inferior-a-horas-efectivas"]);
+  });
+
+  it("la tolerancia se toma de parámetros", () => {
+    expect(planificarProcesamiento(cierre({ horometroFinal: 1012, deltaHorometro: 12 }), 1000, 5).validacion.coherente).toBe(true);
+    expect(toleranciaDe({ toleranciaHorometroHoras: 0.5 })).toBe(0.5);
+    expect(toleranciaDe({ toleranciaHorometroHoras: 0 })).toBe(1);
+    expect(toleranciaDe(undefined)).toBe(1);
+  });
+
+  it("propaga reloj alterado y horómetro ajustado declarados por el móvil", () => {
+    const plan = planificarProcesamiento(cierre({ relojSospechoso: true, horometroAjustado: true }), 1000);
+    expect(plan.validacion.motivos).toEqual(["reloj-sospechoso", "horometro-ajustado"]);
+    expect(plan.horometroMaquinaNuevo).toBe(1007.5);
+  });
+
+  it("extraerCierre detecta el reloj alterado en la apertura o en el cierre", () => {
+    expect(extraerCierre({ controlTiempo: { sospechoso: true } }).relojSospechoso).toBe(true);
+    expect(extraerCierre({ controlTiempoCierre: { sospechoso: true } }).relojSospechoso).toBe(true);
+    expect(extraerCierre({ controlTiempo: { sospechoso: false }, horometroAjustado: true }).relojSospechoso).toBe(false);
+    expect(extraerCierre({ horometroAjustado: true }).horometroAjustado).toBe(true);
   });
 });

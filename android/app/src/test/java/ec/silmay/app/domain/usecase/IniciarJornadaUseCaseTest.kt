@@ -4,16 +4,17 @@ import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.EstadoJornada
 import ec.silmay.app.domain.model.Jornada
+import ec.silmay.app.domain.model.MotivoRevision
 import ec.silmay.app.domain.model.Rol
-import ec.silmay.app.domain.model.UsuarioSesion
 import ec.silmay.app.domain.repository.AuthRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
 import ec.silmay.app.domain.sync.GeneradorUuid
-import ec.silmay.app.domain.sync.Reloj
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,109 +22,130 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+/** HU-04 CA1/CA4 + HU-18 CA1/CA3/CA4: apertura sin discrecionalidad. */
 class IniciarJornadaUseCaseTest {
 
     private val authRepository: AuthRepository = mockk()
     private val dispositivoRepository: DispositivoRepository = mockk()
     private val jornadaRepository: JornadaRepository = mockk()
-    private val generadorUuid: GeneradorUuid = GeneradorUuid { "uuid-jornada-1234" }
-    private val reloj: Reloj = Reloj { 1_700_000_000_000L }
-
+    private val reloj = RelojProgramado()
+    private val secuencia = SecuenciaEnMemoria(actual = 41)
+    private val guardada = slot<Jornada>()
     private lateinit var useCase: IniciarJornadaUseCase
-
-    private val sesionActiva = UsuarioSesion(
-        uid = "op-42",
-        email = "operador@silmay.ec",
-        nombres = "Manuel Operador",
-        cedula = "0922879580",
-        rol = Rol.OPERADOR,
-        zonaAsignada = "cantera-banos",
-        estado = true
-    )
 
     @Before
     fun setUp() {
+        coEvery { authRepository.obtenerSesionActual() } returns Fixtures.sesion
+        every { dispositivoRepository.obtenerDeviceId() } returns "dev-1"
+        coEvery { jornadaRepository.obtenerJornadaAbierta("op-42") } returns AppResult.Success(null)
+        coEvery { jornadaRepository.obtenerUltimoHorometroMaquina("EX-01") } returns AppResult.Success(1000.0)
+        coEvery { jornadaRepository.obtenerUltimoHorometroFinalLocal("op-42", "EX-01") } returns AppResult.Success(null)
+        coEvery { jornadaRepository.guardarJornada(capture(guardada)) } returns AppResult.Success("uuid-1")
         useCase = IniciarJornadaUseCase(
-            authRepository = authRepository,
-            dispositivoRepository = dispositivoRepository,
-            jornadaRepository = jornadaRepository,
-            generadorUuid = generadorUuid,
-            reloj = reloj
+            authRepository, dispositivoRepository, jornadaRepository,
+            ObtenerHorometroReferenciaUseCase(jornadaRepository), secuencia,
+            GeneradorUuid { "uuid-1" }, reloj
         )
-        coEvery { authRepository.obtenerSesionActual() } returns sesionActiva
-        coEvery { dispositivoRepository.obtenerDeviceId() } returns "terminal-01"
     }
 
     @Test
-    fun `cuando no tiene jornada abierta crea e inicia una nueva jornada con exito`() = runTest {
-        coEvery { jornadaRepository.obtenerJornadaAbierta(sesionActiva.uid) } returns AppResult.Success(null)
-        coEvery { jornadaRepository.guardarJornada(any()) } returns AppResult.Success("uuid-jornada-1234")
+    fun `CA1 - abre con el horometro de referencia, hora confiable y correlativo`() = runTest {
+        val resultado = useCase(IniciarJornadaParams("EX-01", "frente-1"))
 
-        val params = IniciarJornadaParams(
-            maquinaId = "EX-01",
-            lugarId = "frente-1",
-            horometroInicial = 1250.5
-        )
-
-        val resultado = useCase(params)
-
-        assertTrue(resultado is AppResult.Success)
         val jornada = (resultado as AppResult.Success).data
-        assertEquals("uuid-jornada-1234", jornada.uuid)
-        assertEquals("EX-01", jornada.maquinaId)
-        assertEquals("frente-1", jornada.lugarId)
-        assertEquals(1250.5, jornada.horometroInicial, 0.01)
         assertEquals(EstadoJornada.ABIERTA, jornada.estado)
-        assertEquals("op-42", jornada.userId)
-        assertEquals("terminal-01", jornada.deviceId)
-        assertEquals("cantera-banos", jornada.zona)
-        assertFalse(jornada.tieneFallaCritica)
-        assertFalse(jornada.procesada)
-
-        coVerify(exactly = 1) { jornadaRepository.guardarJornada(any()) }
+        assertEquals(1000.0, jornada.horometroInicial, 0.0)
+        assertEquals(1000.0, jornada.horometroReferencia!!, 0.0)
+        assertFalse(jornada.horometroAjustado)
+        assertEquals(Fixtures.INICIO, jornada.horaInicioMillis)
+        assertEquals(Fixtures.INICIO, jornada.controlTiempo!!.millis)
+        assertEquals(42L, jornada.secuenciaDispositivo)
+        assertEquals(1L, jornada.revisionCliente)
+        assertFalse(jornada.requiereRevision)
+        assertEquals("uuid-1", guardada.captured.uuid)
     }
 
     @Test
-    fun `HU-04 CA4 - cuando ya posee una jornada abierta bloquea con MSG_14`() = runTest {
-        val jornadaExistente = Jornada(
-            uuid = "jornada-previa",
-            maquinaId = "EX-02",
-            lugarId = "frente-2",
-            horaInicioMillis = 1_699_999_000_000L,
-            horometroInicial = 800.0,
-            estado = EstadoJornada.ABIERTA,
-            userId = sesionActiva.uid,
-            deviceId = "terminal-01",
-            zona = "cantera-banos"
-        )
-        coEvery { jornadaRepository.obtenerJornadaAbierta(sesionActiva.uid) } returns AppResult.Success(jornadaExistente)
+    fun `CA1 - la referencia es el maximo entre servidor y cierre local no sincronizado`() = runTest {
+        coEvery { jornadaRepository.obtenerUltimoHorometroFinalLocal("op-42", "EX-01") } returns AppResult.Success(1007.5)
 
-        val params = IniciarJornadaParams(
-            maquinaId = "EX-01",
-            lugarId = "frente-1",
-            horometroInicial = 1250.5
-        )
+        val jornada = (useCase(IniciarJornadaParams("EX-01", "frente-1")) as AppResult.Success).data
 
-        val resultado = useCase(params)
+        assertEquals(1007.5, jornada.horometroInicial, 0.0)
+    }
 
-        assertTrue(resultado is AppResult.Error)
-        assertEquals(AppMessage.MSG_14, (resultado as AppResult.Error).message)
+    @Test
+    fun `CA1 - declarar el mismo valor no cuenta como ajuste`() = runTest {
+        val jornada = (useCase(IniciarJornadaParams("EX-01", "frente-1", horometroDeclarado = 1000.04)) as AppResult.Success).data
+        assertFalse(jornada.horometroAjustado)
+        assertEquals(1000.0, jornada.horometroInicial, 0.0)
+    }
+
+    @Test
+    fun `CA1 - un horometro distinto sin motivo se rechaza con MSG_20 y no consume correlativo`() = runTest {
+        val resultado = useCase(IniciarJornadaParams("EX-01", "frente-1", horometroDeclarado = 1012.0))
+
+        assertEquals(AppMessage.MSG_20, (resultado as AppResult.Error).message)
+        assertEquals(41L, secuencia.actual)
         coVerify(exactly = 0) { jornadaRepository.guardarJornada(any()) }
     }
 
     @Test
-    fun `sin sesion activa falla con error generico MSG_18`() = runTest {
-        coEvery { authRepository.obtenerSesionActual() } returns null
+    fun `CA1 - un horometro distinto con motivo se acepta y queda marcado para revision`() = runTest {
+        val jornada = (useCase(
+            IniciarJornadaParams("EX-01", "frente-1", horometroDeclarado = 1012.04, motivoAjuste = "  Cambio de tablero  ")
+        ) as AppResult.Success).data
 
-        val params = IniciarJornadaParams(
-            maquinaId = "EX-01",
-            lugarId = "frente-1",
-            horometroInicial = 1250.5
-        )
+        assertEquals(1012.0, jornada.horometroInicial, 0.0)
+        assertTrue(jornada.horometroAjustado)
+        assertEquals("Cambio de tablero", jornada.motivoAjusteHorometro)
+        assertTrue(jornada.requiereRevision)
+        assertEquals(listOf(MotivoRevision.HOROMETRO_AJUSTADO.codigo), jornada.motivosRevision)
+    }
 
-        val resultado = useCase(params)
+    @Test
+    fun `CA3 - reloj alterado marca la jornada para revision`() = runTest {
+        reloj.sospechoso = true
+        val jornada = (useCase(IniciarJornadaParams("EX-01", "frente-1")) as AppResult.Success).data
+        assertEquals(listOf(MotivoRevision.RELOJ_SOSPECHOSO.codigo), jornada.motivosRevision)
+    }
 
-        assertTrue(resultado is AppResult.Error)
-        assertEquals(AppMessage.MSG_18, (resultado as AppResult.Error).message)
+    @Test
+    fun `HU-04 CA4 - con una jornada abierta se rechaza con MSG_14`() = runTest {
+        coEvery { jornadaRepository.obtenerJornadaAbierta("op-42") } returns AppResult.Success(Fixtures.jornadaAbierta())
+        assertEquals(AppMessage.MSG_14, (useCase(IniciarJornadaParams("EX-01", "frente-1")) as AppResult.Error).message)
+    }
+
+    @Test
+    fun `si no se puede verificar la jornada abierta no se arriesga a duplicarla`() = runTest {
+        coEvery { jornadaRepository.obtenerJornadaAbierta("op-42") } returns AppResult.Error(AppMessage.MSG_18)
+        assertEquals(AppMessage.MSG_18, (useCase(IniciarJornadaParams("EX-01", "frente-1")) as AppResult.Error).message)
+    }
+
+    @Test
+    fun `seleccion vacia es MSG_24 y maquina desconocida es MSG_18`() = runTest {
+        assertEquals(AppMessage.MSG_24, (useCase(IniciarJornadaParams("", "frente-1")) as AppResult.Error).message)
+        coEvery { jornadaRepository.obtenerUltimoHorometroMaquina("X") } returns AppResult.Success(null)
+        coEvery { jornadaRepository.obtenerUltimoHorometroFinalLocal("op-42", "X") } returns AppResult.Success(null)
+        assertEquals(AppMessage.MSG_18, (useCase(IniciarJornadaParams("X", "frente-1")) as AppResult.Error).message)
+    }
+
+    @Test
+    fun `cuenta deshabilitada o rol web no puede abrir jornada (MSG_13)`() = runTest {
+        coEvery { authRepository.obtenerSesionActual() } returns Fixtures.sesion.copy(estado = false)
+        assertEquals(AppMessage.MSG_13, (useCase(IniciarJornadaParams("EX-01", "frente-1")) as AppResult.Error).message)
+        coEvery { authRepository.obtenerSesionActual() } returns Fixtures.sesion.copy(rol = Rol.CONTADOR)
+        assertEquals(AppMessage.MSG_13, (useCase(IniciarJornadaParams("EX-01", "frente-1")) as AppResult.Error).message)
+    }
+
+    @Test
+    fun `si el guardado falla se libera el correlativo y se propaga MSG_04`() = runTest {
+        coEvery { jornadaRepository.guardarJornada(any()) } returns AppResult.Error(AppMessage.MSG_04)
+
+        val resultado = useCase(IniciarJornadaParams("EX-01", "frente-1"))
+
+        assertEquals(AppMessage.MSG_04, (resultado as AppResult.Error).message)
+        assertEquals(listOf(42L), secuencia.liberadas)
+        assertEquals(41L, secuencia.actual)
     }
 }

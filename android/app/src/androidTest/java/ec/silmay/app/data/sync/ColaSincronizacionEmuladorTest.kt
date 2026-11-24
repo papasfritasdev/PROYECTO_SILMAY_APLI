@@ -24,6 +24,8 @@ import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.ColeccionOperativa
 import ec.silmay.app.domain.model.EstadoJornada
 import ec.silmay.app.domain.model.Jornada
+import ec.silmay.app.domain.tiempo.FuenteTiempo
+import ec.silmay.app.domain.tiempo.MarcaTiempo
 import ec.silmay.app.domain.usecase.GuardarRegistroOperativoUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -244,7 +246,10 @@ class ColaSincronizacionEmuladorTest {
             maquinaId = "EXC-01",
             lugarId = "frente-1",
             horaInicioMillis = System.currentTimeMillis() - 3_600_000L,
+            createdAtClientMillis = System.currentTimeMillis() - 3_600_000L,
             horometroInicial = 1250.0,
+            secuenciaDispositivo = 1,
+            controlTiempo = MarcaTiempo(System.currentTimeMillis() - 3_600_000L, 1L, FuenteTiempo.SERVIDOR, 0L, false),
             userId = uid,
             deviceId = DispositivoRepositoryImpl(prefsDispositivo).obtenerDeviceId(),
             zona = ZONA
@@ -262,6 +267,7 @@ class ColaSincronizacionEmuladorTest {
             horasBrutas = 1.0,
             horasEfectivas = 1.0,
             deltaHorometro = -50.0,
+            controlTiempoCierre = MarcaTiempo(System.currentTimeMillis(), 2L, FuenteTiempo.SERVIDOR, 0L, false),
             revisionCliente = 2
         )
         assertTrue(jornadas.guardarJornada(cierreInvalido) is AppResult.Success)

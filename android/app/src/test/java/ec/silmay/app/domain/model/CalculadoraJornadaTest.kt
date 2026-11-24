@@ -149,20 +149,83 @@ class CalculadoraJornadaTest {
     }
 
     @Test
-    fun `cierre inmediato sin deducciones asigna minimo 0_1 horas y no dispara MSG_12`() {
+    fun `HU-18 sin piso artificial - menos de 6 minutos se rechaza con MSG_19`() {
+        val inicio = 1_700_000_000_000L
         val resultado = CalculadoraJornada.calcularCierre(
-            horaInicioMillis = horaInicio,
-            horaSalidaMillis = horaInicio + 15_000L, // Solo 15 segundos después
-            horometroInicial = 2100.0,
-            horometroFinal = 2101.0,
+            horaInicioMillis = inicio,
+            horaSalidaMillis = inicio + 2 * 60_000L, // 2 minutos -> 0,0 h
+            horometroInicial = 1000.0,
+            horometroFinal = 1000.1,
             deducciones = emptyList()
         )
+        assertEquals(AppMessage.MSG_19, (resultado as AppResult.Error).message)
+    }
 
-        assertTrue(resultado is AppResult.Success)
+    @Test
+    fun `HU-18 el minimo se evalua sin redondear - 5 min 50 s no alcanza aunque redondee a 0,1 h`() {
+        val inicio = 1_700_000_000_000L
+        val resultado = CalculadoraJornada.calcularCierre(
+            horaInicioMillis = inicio,
+            horaSalidaMillis = inicio + 350_000L,
+            horometroInicial = 1000.0,
+            horometroFinal = 1000.1,
+            deducciones = emptyList()
+        )
+        assertEquals(AppMessage.MSG_19, (resultado as AppResult.Error).message)
+    }
+
+    @Test
+    fun `HU-18 seis minutos exactos son la duracion minima valida`() {
+        val inicio = 1_700_000_000_000L
+        val resultado = CalculadoraJornada.calcularCierre(
+            horaInicioMillis = inicio,
+            horaSalidaMillis = inicio + 6 * 60_000L,
+            horometroInicial = 1000.0,
+            horometroFinal = 1000.1,
+            deducciones = emptyList()
+        )
         val data = (resultado as AppResult.Success).data
-        assertEquals(0.1, data.horasBrutas, 0.01)
-        assertEquals(0.0, data.horasRestadas, 0.01)
-        assertEquals(0.1, data.horasEfectivas, 0.01)
-        assertEquals(1.0, data.deltaHorometro, 0.01)
+        assertEquals(0.1, data.horasBrutas, 0.0)
+        assertEquals(0.1, data.horasEfectivas, 0.0)
+    }
+
+    @Test
+    fun `business-formulas regla 4 - una deduccion en curso o sin duracion bloquea el cierre`() {
+        val inicio = 1_700_000_000_000L
+        val enCurso = Deduccion(id = "p1", motivo = "almuerzo", duracionHoras = 0.0, inicioMillis = inicio + 1)
+        val sinDuracion = Deduccion(id = "p2", motivo = "almuerzo", duracionHoras = 0.0)
+        listOf(enCurso, sinDuracion).forEach { d ->
+            val resultado = CalculadoraJornada.calcularCierre(inicio, inicio + 8 * 3_600_000L, 1000.0, 1008.0, listOf(d))
+            assertEquals(AppMessage.MSG_12, (resultado as AppResult.Error).message)
+        }
+    }
+
+    @Test
+    fun `HU-18 CA2 - el delta horometro debe caer entre las horas efectivas y las brutas`() {
+        val calculo = CalculoCierreJornada(
+            horasBrutas = 8.0, horasRestadas = 2.0, horasEfectivas = 6.0, deltaHorometro = 7.0,
+            tieneFallaCritica = false
+        )
+        // Coherente: motor encendido en parte de las pausas (traslado).
+        assertEquals(emptyList<MotivoRevision>(), CalculadoraJornada.evaluarCoherenciaHorometro(calculo, 1.0))
+        // En los límites con tolerancia sigue siendo coherente.
+        assertEquals(emptyList<MotivoRevision>(), CalculadoraJornada.evaluarCoherenciaHorometro(calculo.copy(deltaHorometro = 9.0), 1.0))
+        assertEquals(emptyList<MotivoRevision>(), CalculadoraJornada.evaluarCoherenciaHorometro(calculo.copy(deltaHorometro = 5.0), 1.0))
+        // Fuera de rango.
+        assertEquals(
+            listOf(MotivoRevision.DELTA_SUPERA_JORNADA),
+            CalculadoraJornada.evaluarCoherenciaHorometro(calculo.copy(deltaHorometro = 9.1), 1.0)
+        )
+        assertEquals(
+            listOf(MotivoRevision.DELTA_INFERIOR_A_EFECTIVAS),
+            CalculadoraJornada.evaluarCoherenciaHorometro(calculo.copy(deltaHorometro = 4.9), 1.0)
+        )
+    }
+
+    @Test
+    fun `horasEntre redondea a un decimal con empates al par como procesarJornada`() {
+        val inicio = 1_700_000_000_000L
+        assertEquals(7.2, CalculadoraJornada.horasEntre(inicio, inicio + 26_100_000L), 0.0) // 7,25 h
+        assertEquals(7.4, CalculadoraJornada.horasEntre(inicio, inicio + 26_460_000L), 0.0) // 7,35 h
     }
 }

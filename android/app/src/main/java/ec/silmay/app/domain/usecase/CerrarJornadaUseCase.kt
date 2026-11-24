@@ -3,78 +3,109 @@ package ec.silmay.app.domain.usecase
 import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.CalculadoraJornada
-import ec.silmay.app.domain.model.Deduccion
+import ec.silmay.app.domain.model.CalculoCierreJornada
 import ec.silmay.app.domain.model.EstadoJornada
 import ec.silmay.app.domain.model.Jornada
+import ec.silmay.app.domain.model.MotivoRevision
+import ec.silmay.app.domain.repository.CatalogoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
+import ec.silmay.app.domain.tiempo.RelojConfiable
 
 /**
- * Parámetros para el cierre de una jornada de trabajo (HU-04 CA2, CA3).
+ * Parámetros para el cierre de una jornada (HU-04 CA2/CA3, HU-18).
+ * La hora de salida y las deducciones no son parámetros: las fija el sistema.
  */
 data class CerrarJornadaParams(
     val jornadaUuid: String,
-    val horaSalidaMillis: Long,
     val horometroFinal: Double,
-    val observaciones: String? = null,
-    val deducciones: List<Deduccion> = emptyList()
+    val observaciones: String? = null
 )
 
+/** Resultado calculado por el sistema que el operador confirma antes de sellar. */
+data class ResumenCierre(
+    val calculo: CalculoCierreJornada,
+    val horaSalidaMillis: Long,
+    val motivosRevision: List<String>
+) {
+    val requiereRevision: Boolean get() = motivosRevision.isNotEmpty()
+}
+
 /**
- * Caso de Uso: Cierre de jornada y cálculo automático de métricas (HU-04 CA2, CA3, RF-09, RF-10).
+ * Caso de Uso: cierre de jornada y cálculo automático de métricas (HU-04, RF-09, RF-10, HU-18).
  *
- * Validaciones y cálculos:
- * - horometroFinal > horometroInicial (MSG-05).
- * - horaSalida > horaInicio (MSG-11).
- * - sum(horasRestadas) < horasBrutas (MSG-12).
- * - descripcion de falla >= 10 caracteres (MSG-06).
- * - Sellado a estado 'cerrada' e inmutabilidad local en disco.
+ * - Hora de salida confiable al confirmar; una pausa en curso se cierra en ese instante.
+ * - Fórmulas oficiales sin pisos artificiales (MSG-05, MSG-11, MSG-12, MSG-19, MSG-06).
+ * - Coherencia Δ horómetro vs horas (HU-18 CA2) y reloj alterado: no bloquean, marcan revisión.
+ * - Sellado `cerrada` con revisión de escritura + 1 (inmutable desde el móvil).
  *
  * Puro Kotlin (Clean Architecture estricta).
  */
 class CerrarJornadaUseCase(
-    private val jornadaRepository: JornadaRepository
+    private val jornadaRepository: JornadaRepository,
+    private val catalogoRepository: CatalogoRepository,
+    private val reloj: RelojConfiable
 ) {
+    /** Calcula el cierre sin guardar, para mostrarlo en la confirmación. */
+    suspend fun previsualizar(params: CerrarJornadaParams): AppResult<ResumenCierre> =
+        when (val preparado = preparar(params)) {
+            is AppResult.Success -> AppResult.Success(preparado.data.second)
+            is AppResult.Error -> preparado
+        }
+
     suspend operator fun invoke(params: CerrarJornadaParams): AppResult<Jornada> {
+        val (cerrada, _) = when (val preparado = preparar(params)) {
+            is AppResult.Success -> preparado.data
+            is AppResult.Error -> return preparado
+        }
+        return guardar(jornadaRepository, cerrada)
+    }
+
+    private suspend fun preparar(params: CerrarJornadaParams): AppResult<Pair<Jornada, ResumenCierre>> {
         val consulta = jornadaRepository.obtenerJornadaPorUuid(params.jornadaUuid)
-        if (consulta !is AppResult.Success || consulta.data == null) {
-            return AppResult.Error(AppMessage.MSG_18)
+        val jornada = (consulta as? AppResult.Success)?.data
+            ?: return AppResult.Error(AppMessage.MSG_18)
+        if (jornada.estado == EstadoJornada.CERRADA) return AppResult.Error(AppMessage.MSG_18)
+
+        val marca = reloj.marcar()
+        val horaSalida = marca.millis
+        val deducciones = ReglasPausa.cerrarPausaEnCurso(jornada.deducciones, horaSalida)
+
+        val calculo = when (
+            val resultado = CalculadoraJornada.calcularCierre(
+                horaInicioMillis = jornada.horaInicioMillis,
+                horaSalidaMillis = horaSalida,
+                horometroInicial = jornada.horometroInicial,
+                horometroFinal = CalculadoraJornada.redondearUnDecimal(params.horometroFinal),
+                deducciones = deducciones
+            )
+        ) {
+            is AppResult.Success -> resultado.data
+            is AppResult.Error -> return resultado
         }
 
-        val jornadaActual = consulta.data
-        if (jornadaActual.estado == EstadoJornada.CERRADA) {
-            return AppResult.Error(AppMessage.MSG_18)
-        }
+        val tolerancia = catalogoRepository.obtenerParametros().toleranciaHorometroHoras
+        val motivos = buildList {
+            addAll(jornada.motivosRevision)
+            CalculadoraJornada.evaluarCoherenciaHorometro(calculo, tolerancia).forEach { add(it.codigo) }
+            if (marca.sospechoso) add(MotivoRevision.RELOJ_SOSPECHOSO.codigo)
+        }.distinct()
 
-        val calculoResult = CalculadoraJornada.calcularCierre(
-            horaInicioMillis = jornadaActual.horaInicioMillis,
-            horaSalidaMillis = params.horaSalidaMillis,
-            horometroInicial = jornadaActual.horometroInicial,
-            horometroFinal = params.horometroFinal,
-            deducciones = params.deducciones
-        )
-
-        val calculo = when (calculoResult) {
-            is AppResult.Success -> calculoResult.data
-            is AppResult.Error -> return calculoResult
-        }
-
-        val jornadaCerrada = jornadaActual.copy(
-            horaSalidaMillis = params.horaSalidaMillis,
-            horometroFinal = params.horometroFinal,
+        val cerrada = jornada.copy(
+            horaSalidaMillis = horaSalida,
+            horometroFinal = CalculadoraJornada.redondearUnDecimal(params.horometroFinal),
             horasBrutas = calculo.horasBrutas,
             horasRestadas = calculo.horasRestadas,
             horasEfectivas = calculo.horasEfectivas,
             deltaHorometro = calculo.deltaHorometro,
             observaciones = params.observaciones?.trim()?.ifBlank { null },
-            deducciones = params.deducciones,
+            deducciones = deducciones,
             tieneFallaCritica = calculo.tieneFallaCritica,
             estado = EstadoJornada.CERRADA,
-            revisionCliente = jornadaActual.revisionCliente + 1
+            controlTiempoCierre = marca,
+            requiereRevision = motivos.isNotEmpty(),
+            motivosRevision = motivos,
+            revisionCliente = jornada.revisionCliente + 1
         )
-
-        return when (val guardado = jornadaRepository.guardarJornada(jornadaCerrada)) {
-            is AppResult.Success -> AppResult.Success(jornadaCerrada)
-            is AppResult.Error -> AppResult.Error(guardado.message, guardado.throwable)
-        }
+        return AppResult.Success(cerrada to ResumenCierre(calculo, horaSalida, motivos))
     }
 }

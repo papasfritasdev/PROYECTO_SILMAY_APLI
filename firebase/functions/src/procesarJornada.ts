@@ -36,7 +36,15 @@ export type MotivoRevision =
   | "horas-efectivas-difieren"
   | "delta-horometro-difiere"
   | "maquina-inexistente"
-  | "horometro-inicial-difiere-de-maquina";
+  | "horometro-inicial-difiere-de-maquina"
+  // HU-18: control sistémico (mismos códigos que MotivoRevision del móvil)
+  | "delta-supera-jornada"
+  | "delta-inferior-a-horas-efectivas"
+  | "reloj-sospechoso"
+  | "horometro-ajustado";
+
+/** Tolerancia por defecto Δ horómetro vs horas (HU-18 CA2), en horas. */
+export const TOLERANCIA_HOROMETRO_POR_DEFECTO = 1.0;
 
 /** Datos del cierre tal como los escribió el móvil (tipos sin garantizar). */
 export interface DatosCierre {
@@ -49,6 +57,10 @@ export interface DatosCierre {
   horasRestadas: unknown;
   horasEfectivas: unknown;
   deltaHorometro: unknown;
+  /** Algún sello de hora (apertura o cierre) se tomó con el reloj alterado (HU-18 CA3). */
+  relojSospechoso: boolean;
+  /** El operador declaró un horómetro inicial distinto al de referencia (HU-18 CA1). */
+  horometroAjustado: boolean;
 }
 
 export interface ValidacionServidor {
@@ -96,7 +108,8 @@ function difiere(cliente: unknown, servidor: number): boolean {
 /** Recalcula el cierre y decide la acumulación de horómetro (función pura). */
 export function planificarProcesamiento(
   cierre: DatosCierre,
-  horometroMaquina: number | null
+  horometroMaquina: number | null,
+  toleranciaHoras: number = TOLERANCIA_HOROMETRO_POR_DEFECTO
 ): PlanProcesamiento {
   const motivos: MotivoRevision[] = [];
   const { horaInicioMs, horaSalidaMs, horometroInicial, horometroFinal } = cierre;
@@ -144,6 +157,13 @@ export function planificarProcesamiento(
   if (difiere(cierre.horasRestadas, horasRestadas)) motivos.push("horas-restadas-difieren");
   if (difiere(cierre.horasEfectivas, horasEfectivas)) motivos.push("horas-efectivas-difieren");
   if (difiere(cierre.deltaHorometro, deltaHorometro)) motivos.push("delta-horometro-difiere");
+
+  // HU-18 CA2: el motor puede estar encendido en algunas pausas (traslado) y apagado en
+  // otras, así que el Δ debe quedar entre las horas efectivas y las brutas (± tolerancia).
+  if (deltaHorometro > horasBrutas + toleranciaHoras + EPSILON) motivos.push("delta-supera-jornada");
+  if (deltaHorometro < horasEfectivas - toleranciaHoras - EPSILON) motivos.push("delta-inferior-a-horas-efectivas");
+  if (cierre.relojSospechoso) motivos.push("reloj-sospechoso");
+  if (cierre.horometroAjustado) motivos.push("horometro-ajustado");
 
   let horometroMaquinaNuevo: number | null = null;
   if (horometroMaquina === null) {
@@ -201,8 +221,16 @@ export function extraerCierre(datos: admin.firestore.DocumentData): DatosCierre 
     horasBrutas: datos.horasBrutas,
     horasRestadas: datos.horasRestadas,
     horasEfectivas: datos.horasEfectivas,
-    deltaHorometro: datos.deltaHorometro
+    deltaHorometro: datos.deltaHorometro,
+    relojSospechoso: datos.controlTiempo?.sospechoso === true || datos.controlTiempoCierre?.sospechoso === true,
+    horometroAjustado: datos.horometroAjustado === true
   };
+}
+
+/** Tolerancia de `parametros/sistema` (opcional; por defecto 1 h). */
+export function toleranciaDe(parametros: admin.firestore.DocumentData | undefined): number {
+  const valor = numero(parametros?.toleranciaHorometroHoras);
+  return valor !== null && valor > 0 ? valor : TOLERANCIA_HOROMETRO_POR_DEFECTO;
 }
 
 /** Lógica del trigger, separada para probarla contra el emulador sin el envoltorio. */
@@ -218,11 +246,12 @@ export async function procesarCierre(
     const maquinaId = typeof datos.maquinaId === "string" ? datos.maquinaId.trim() : "";
     const maquinaRef = maquinaId ? db.collection("maquinaria").doc(maquinaId) : null;
     const maquina = maquinaRef ? await tx.get(maquinaRef) : null;
+    const parametros = await tx.get(db.collection("parametros").doc("sistema"));
     const horometroMaquina = maquina?.exists
       ? numero(maquina.get("horometroActual")) ?? numero(maquina.get("horometroBase")) ?? 0
       : null;
 
-    const plan = planificarProcesamiento(extraerCierre(datos), horometroMaquina);
+    const plan = planificarProcesamiento(extraerCierre(datos), horometroMaquina, toleranciaDe(parametros.data()));
 
     tx.update(jornadaRef, {
       procesada: true,

@@ -152,6 +152,24 @@ describe("procesarJornada — integración", () => {
     expect(validacion.motivos).toEqual(["horas-efectivas-difieren", "delta-horometro-difiere"]);
   });
 
+  it("HU-18: usa la tolerancia de parametros/sistema y propaga el reloj alterado", async () => {
+    await sembrarMaquina("EX-01", 1000);
+    await db().doc("parametros/sistema").set({
+      umbralProximoMantenimiento: 0.9, zonaHoraria: "America/Guayaquil", toleranciaHorometroHoras: 0.2
+    });
+    // Δ 8,5 con brutas 8: supera la jornada con tolerancia 0,2 (con la de 1 h sería válido).
+    const ref = await sembrarJornada("j-1", {
+      delta: 8.5,
+      extra: { controlTiempoCierre: { fuente: "servidor", elapsedRealtimeMs: 1, desfaseMs: -3600000, sospechoso: true } }
+    });
+
+    await disparar(ref);
+
+    const validacion = (await ref.get()).get("validacionServidor");
+    expect(validacion.motivos).toEqual(["delta-supera-jornada", "reloj-sospechoso"]);
+    expect(await horometro("EX-01")).toBe(1008.5);
+  });
+
   it("una jornada abierta no se procesa", async () => {
     await sembrarMaquina("EX-01", 1000);
     const ref = await sembrarJornada("j-1", { extra: { estado: "abierta" } });

@@ -4,6 +4,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import ec.silmay.app.data.mapper.ControlTiempoMapper
 import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.ColeccionOperativa
@@ -16,15 +17,14 @@ import ec.silmay.app.domain.repository.DespachoRepository
 import ec.silmay.app.domain.repository.RegistroOperativoRepository
 import kotlinx.coroutines.tasks.await
 import java.util.Date
-import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Implementación de DespachoRepository con estrategia Offline-First (HU-03).
- * Persiste localmente mediante [RegistroOperativoRepository] en $\le 2.0$ s (RNF-01).
- * Lee de la caché de Firestore (Source.CACHE) para permitir listar registros en modo avión.
+ * Implementación de DespachoRepository con estrategia Offline-First (HU-03, HU-18).
+ * Persiste localmente mediante [RegistroOperativoRepository] en ≤ 2,0 s (RNF-01) y lee de
+ * la caché de Firestore (Source.CACHE) para permitir listar registros en modo avión.
  */
-class DespachoRepositoryImpl @Inject constructor(
+class DespachoRepositoryImpl(
     private val firestore: FirebaseFirestore,
     private val registroOperativoRepository: RegistroOperativoRepository
 ) : DespachoRepository {
@@ -37,8 +37,46 @@ class DespachoRepositoryImpl @Inject constructor(
             deviceId = despacho.deviceId,
             zona = despacho.zona
         )
+        return registroOperativoRepository.guardar(ColeccionOperativa.DESPACHOS, metadatos, aDocumento(despacho))
+    }
 
-        val datos = mapOf(
+    override suspend fun listarDespachosPorUsuario(userId: String): AppResult<List<Despacho>> = consultar {
+        val query = firestore.collection(ColeccionOperativa.DESPACHOS.valor).whereEqualTo("userId", userId)
+        val snapshot = try {
+            query.get(Source.CACHE).await()
+        } catch (_: Exception) {
+            query.get(Source.DEFAULT).await()
+        }
+        snapshot.documents.filter { it.exists() }.map(::mapearDespacho)
+    }
+
+    override suspend fun obtenerDespachoPorUuid(uuid: String): AppResult<Despacho?> = consultar {
+        val docRef = firestore.collection(ColeccionOperativa.DESPACHOS.valor).document(uuid)
+        val doc = try {
+            docRef.get(Source.CACHE).await()
+        } catch (_: Exception) {
+            docRef.get(Source.DEFAULT).await()
+        }
+        if (doc.exists()) mapearDespacho(doc) else null
+    }
+
+    private suspend fun <T> consultar(bloque: suspend () -> T): AppResult<T> = try {
+        AppResult.Success(bloque())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AppResult.Error(AppMessage.MSG_18, e)
+    }
+
+    companion object {
+        private fun millis(valor: Any?): Long? = when (valor) {
+            is Timestamp -> valor.toDate().time
+            is Number -> valor.toLong()
+            else -> null
+        }
+
+        /** Campos de negocio del despacho (docs/firebase-schema.md §2.3). */
+        fun aDocumento(despacho: Despacho): Map<String, Any?> = mapOf(
             "materialId" to despacho.materialId,
             "unidadMedida" to despacho.unidadMedida.valor,
             "cantidad" to despacho.cantidad,
@@ -51,101 +89,43 @@ class DespachoRepositoryImpl @Inject constructor(
             "estadoValidacion" to despacho.estadoValidacion.valor,
             "validadoPor" to despacho.validadoPor,
             "fechaValidacion" to despacho.fechaValidacionMillis?.let { Timestamp(Date(it)) },
-            "comentarioValidacion" to despacho.comentarioValidacion
+            "comentarioValidacion" to despacho.comentarioValidacion,
+            // HU-18: control sistémico
+            "precioUnitarioUSD" to despacho.precioUnitarioUSD,
+            "valorCatalogoUSD" to despacho.valorCatalogoUSD,
+            "descuentoUSD" to despacho.descuentoUSD,
+            "motivoDescuento" to despacho.motivoDescuento,
+            "secuenciaDispositivo" to despacho.secuenciaDispositivo,
+            "controlTiempo" to ControlTiempoMapper.aMapa(despacho.controlTiempo)
         )
 
-        return registroOperativoRepository.guardar(
-            ColeccionOperativa.DESPACHOS,
-            metadatos,
-            datos
-        )
-    }
-
-    override suspend fun listarDespachosPorUsuario(userId: String): AppResult<List<Despacho>> = try {
-        val query = firestore.collection(ColeccionOperativa.DESPACHOS.valor)
-            .whereEqualTo("userId", userId)
-
-        val snapshot = try {
-            query.get(Source.CACHE).await()
-        } catch (_: Exception) {
-            query.get(Source.DEFAULT).await()
-        }
-
-        val lista = snapshot.documents.mapNotNull { doc ->
-            if (doc.exists()) mapearDespacho(doc) else null
-        }
-        AppResult.Success(lista)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        AppResult.Error(AppMessage.MSG_18, e)
-    }
-
-    override suspend fun obtenerDespachoPorUuid(uuid: String): AppResult<Despacho?> = try {
-        val docRef = firestore.collection(ColeccionOperativa.DESPACHOS.valor).document(uuid)
-        val doc = try {
-            docRef.get(Source.CACHE).await()
-        } catch (_: Exception) {
-            docRef.get(Source.DEFAULT).await()
-        }
-
-        if (doc.exists()) {
-            AppResult.Success(mapearDespacho(doc))
-        } else {
-            AppResult.Success(null)
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        AppResult.Error(AppMessage.MSG_18, e)
-    }
-
-    companion object {
         fun mapearDespacho(doc: DocumentSnapshot): Despacho {
-            val uuid = doc.getString("uuid") ?: doc.id
-            val materialId = doc.getString("materialId") ?: ""
-            val unidadMedida = UnidadMedida.desdeValor(doc.getString("unidadMedida"))
-            val cantidad = doc.getDouble("cantidad") ?: 0.0
-            val clienteId = doc.getString("clienteId") ?: ""
-            val volquetaId = doc.getString("volquetaId") ?: ""
-            val lugarId = doc.getString("lugarId") ?: ""
-            val metodoCobro = MetodoCobro.desdeValor(doc.getString("metodoCobro"))
-            val valorUSD = doc.getDouble("valorUSD") ?: 0.0
-
-            val fechaHoraMillis = doc.getTimestamp("fechaHora")?.toDate()?.time
-                ?: (doc.getLong("fechaHora") ?: 0L)
-
-            val estadoValidacion = EstadoValidacion.desdeValor(doc.getString("estadoValidacion"))
-            val validadoPor = doc.getString("validadoPor")
-            val fechaValidacionMillis = doc.getTimestamp("fechaValidacion")?.toDate()?.time
-                ?: doc.getLong("fechaValidacion")
-            val comentarioValidacion = doc.getString("comentarioValidacion")
-
-            val userId = doc.getString("userId") ?: ""
-            val deviceId = doc.getString("deviceId") ?: ""
-            val zona = doc.getString("zona") ?: ""
-            val createdAtClientMillis = doc.getTimestamp("createdAtClient")?.toDate()?.time
-                ?: (doc.getLong("createdAtClient") ?: System.currentTimeMillis())
-
+            val fechaHoraMillis = millis(doc.get("fechaHora")) ?: 0L
             return Despacho(
-                uuid = uuid,
-                materialId = materialId,
-                unidadMedida = unidadMedida,
-                cantidad = cantidad,
-                clienteId = clienteId,
-                volquetaId = volquetaId,
-                lugarId = lugarId,
-                metodoCobro = metodoCobro,
-                valorUSD = valorUSD,
+                uuid = doc.getString("uuid") ?: doc.id,
+                materialId = doc.getString("materialId") ?: "",
+                unidadMedida = UnidadMedida.desdeValor(doc.getString("unidadMedida")),
+                cantidad = doc.getDouble("cantidad") ?: 0.0,
+                clienteId = doc.getString("clienteId") ?: "",
+                volquetaId = doc.getString("volquetaId") ?: "",
+                lugarId = doc.getString("lugarId") ?: "",
+                metodoCobro = MetodoCobro.desdeValor(doc.getString("metodoCobro")),
+                valorUSD = doc.getDouble("valorUSD") ?: 0.0,
                 fechaHoraMillis = fechaHoraMillis,
-                estadoValidacion = estadoValidacion,
-                validadoPor = validadoPor,
-                fechaValidacionMillis = fechaValidacionMillis,
-                comentarioValidacion = comentarioValidacion,
-                userId = userId,
-                deviceId = deviceId,
-                zona = zona,
-                createdAtClientMillis = createdAtClientMillis
+                estadoValidacion = EstadoValidacion.desdeValor(doc.getString("estadoValidacion")),
+                validadoPor = doc.getString("validadoPor"),
+                fechaValidacionMillis = millis(doc.get("fechaValidacion")),
+                comentarioValidacion = doc.getString("comentarioValidacion"),
+                userId = doc.getString("userId") ?: "",
+                deviceId = doc.getString("deviceId") ?: "",
+                zona = doc.getString("zona") ?: "",
+                createdAtClientMillis = millis(doc.get("createdAtClient")) ?: fechaHoraMillis,
+                precioUnitarioUSD = doc.getDouble("precioUnitarioUSD") ?: 0.0,
+                valorCatalogoUSD = doc.getDouble("valorCatalogoUSD") ?: 0.0,
+                descuentoUSD = doc.getDouble("descuentoUSD") ?: 0.0,
+                motivoDescuento = doc.getString("motivoDescuento"),
+                secuenciaDispositivo = doc.getLong("secuenciaDispositivo") ?: 0L,
+                controlTiempo = ControlTiempoMapper.desdeMapa(doc.get("controlTiempo"), fechaHoraMillis)
             )
         }
     }

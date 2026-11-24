@@ -107,6 +107,12 @@ service cloud.firestore {
         && incoming().syncedAtServer == request.time;
     }
 
+    // Correlativo del dispositivo (HU-18 CA4) y evidencia de la hora del evento (CA3).
+    function controlSistemicoValido(d) {
+      return d.secuenciaDispositivo is int && d.secuenciaDispositivo >= 1
+        && d.controlTiempo is map;
+    }
+
     // Revisión de escritura del móvil (HT-13): 1 al crear y exactamente +1 en cada
     // actualización. Permite al cliente detectar tras sincronizar si una actualización fue
     // rechazada (su revisión quedó por debajo en el servidor). Los documentos anteriores a
@@ -181,14 +187,20 @@ service cloud.firestore {
         'horometroInicial', 'horometroFinal', 'horasBrutas', 'horasRestadas',
         'horasEfectivas', 'deltaHorometro', 'observaciones', 'estado',
         'tieneFallaCritica', 'notificadaFalla', 'procesada', 'deducciones',
-        'revisionCliente'
+        'revisionCliente',
+        // HU-18: control sistémico
+        'secuenciaDispositivo', 'controlTiempo', 'controlTiempoCierre', 'horometroReferencia',
+        'horometroAjustado', 'motivoAjusteHorometro', 'requiereRevision', 'motivosRevision'
       ]);
     }
 
     function jornadaImmutableKeys() {
       return controlKeys().removeAll(['syncedAtServer']).concat([
         'maquinaId', 'lugarId', 'horaInicio', 'horometroInicial',
-        'procesada', 'notificadaFalla'
+        'procesada', 'notificadaFalla',
+        // HU-18: lo fijado al abrir no cambia al pausar ni al cerrar.
+        'secuenciaDispositivo', 'controlTiempo', 'horometroReferencia',
+        'horometroAjustado', 'motivoAjusteHorometro'
       ]);
     }
 
@@ -203,18 +215,28 @@ service cloud.firestore {
         && optionalString(d.observaciones)
         && d.tieneFallaCritica is bool
         && d.deducciones is list
-        && d.estado in ['abierta', 'cerrada'];
+        && d.estado in ['abierta', 'cerrada']
+        // HU-18 CA1: un horómetro distinto al de referencia exige motivo.
+        && controlSistemicoValido(d)
+        && (d.horometroReferencia == null || d.horometroReferencia is number)
+        && d.horometroAjustado is bool
+        && optionalString(d.motivoAjusteHorometro)
+        && (!d.horometroAjustado || nonEmptyString(d.motivoAjusteHorometro))
+        && d.requiereRevision is bool
+        && d.motivosRevision is list;
     }
 
     // Coherencia por estado (business-formulas §1.2: MSG-11, MSG-05, MSG-12).
     function validJornadaState(d) {
       return (d.estado == 'abierta'
+          && d.controlTiempoCierre == null
           && d.horaSalida == null
           && d.horometroFinal == null
           && d.horasBrutas == null
           && d.horasEfectivas == null
           && d.deltaHorometro == null)
         || (d.estado == 'cerrada'
+          && d.controlTiempoCierre is map
           && d.horaSalida is timestamp
           && d.horaSalida > d.horaInicio
           && d.horometroFinal is number
@@ -257,8 +279,27 @@ service cloud.firestore {
     function despachoKeys() {
       return controlKeys().concat(validationKeys()).concat([
         'materialId', 'unidadMedida', 'cantidad', 'clienteId', 'volquetaId',
-        'lugarId', 'metodoCobro', 'valorUSD', 'fechaHora', 'revisionCliente'
+        'lugarId', 'metodoCobro', 'valorUSD', 'fechaHora', 'revisionCliente',
+        // HU-18: precio de catálogo, descuento justificado y control sistémico
+        'precioUnitarioUSD', 'valorCatalogoUSD', 'descuentoUSD', 'motivoDescuento',
+        'secuenciaDispositivo', 'controlTiempo'
       ]);
+    }
+
+    // HU-18 CA5: el valor es cantidad × precio de catálogo menos un descuento justificado.
+    // El precio se acepta tal como lo cotizó el móvil (pudo cambiar en el catálogo mientras
+    // el registro esperaba sin red); la aritmética debe ser exacta a 2 decimales.
+    function valorDespachoCoherente(d) {
+      return positive(d.precioUnitarioUSD)
+        && positive(d.valorCatalogoUSD)
+        && d.descuentoUSD is number && d.descuentoUSD >= 0
+        && d.descuentoUSD < d.valorCatalogoUSD
+        && math.abs(d.valorCatalogoUSD - d.precioUnitarioUSD * d.cantidad) < 0.006
+        && math.abs(d.valorUSD - (d.valorCatalogoUSD - d.descuentoUSD)) < 0.006
+        && optionalString(d.motivoDescuento)
+        && (d.descuentoUSD == 0 || nonEmptyString(d.motivoDescuento))
+        // business-formulas §5: los viajes son enteros.
+        && (d.unidadMedida != 'viajes' || d.cantidad == math.floor(d.cantidad));
     }
 
     match /despachos/{despachoId} {
@@ -276,6 +317,8 @@ service cloud.firestore {
         && nonEmptyString(incoming().lugarId)
         && incoming().metodoCobro in ['efectivo', 'transferencia', 'credito']
         && positive(incoming().valorUSD)
+        && valorDespachoCoherente(incoming())
+        && controlSistemicoValido(incoming())
         && incoming().fechaHora is timestamp
         && revisionInicial()
         && pendingValidationOnCreate();
@@ -450,6 +493,17 @@ service cloud.firestore {
     // =========================================================================
     // 2.10 catalogos/{tipo}/items — maestros con baja lógica (HU-16).
     // =========================================================================
+    // HU-18: los materiales llevan precio por unidad; los motivos, si son falla técnica.
+    function clavesItem(tipo) {
+      return tipo == 'materiales'
+        ? ['id', 'nombre', 'activo', 'precioM3USD', 'precioViajeUSD']
+        : (tipo == 'motivos' ? ['id', 'nombre', 'activo', 'esFalla'] : ['id', 'nombre', 'activo']);
+    }
+
+    function precioOpcional(d, campo) {
+      return !(campo in d) || d[campo] == null || (d[campo] is number && d[campo] >= 0);
+    }
+
     match /catalogos/{tipo} {
       allow read, write: if false;
 
@@ -458,10 +512,13 @@ service cloud.firestore {
         allow create, update: if isAdmin()
           && tipo in ['materiales', 'clientes', 'lugares', 'rubros', 'motivos']
           && incoming().keys().hasAll(['id', 'nombre', 'activo'])
-          && incoming().keys().hasOnly(['id', 'nombre', 'activo'])
+          && incoming().keys().hasOnly(clavesItem(tipo))
           && incoming().id == itemId
           && nonEmptyString(incoming().nombre)
-          && incoming().activo is bool;
+          && incoming().activo is bool
+          && precioOpcional(incoming(), 'precioM3USD')
+          && precioOpcional(incoming(), 'precioViajeUSD')
+          && (!('esFalla' in incoming()) || incoming().esFalla is bool);
         allow delete: if false;
       }
     }
@@ -474,7 +531,9 @@ service cloud.firestore {
       allow create, update: if isAdmin()
         && parametroId == 'sistema'
         && incoming().keys().hasAll(['umbralProximoMantenimiento', 'zonaHoraria'])
-        && incoming().keys().hasOnly(['umbralProximoMantenimiento', 'zonaHoraria'])
+        && incoming().keys().hasOnly(['umbralProximoMantenimiento', 'zonaHoraria', 'toleranciaHorometroHoras'])
+        // HU-18 CA2: margen de coherencia Δ horómetro vs horas (opcional, por defecto 1 h).
+        && (!('toleranciaHorometroHoras' in incoming()) || positive(incoming().toleranciaHorometroHoras))
         && incoming().umbralProximoMantenimiento is number
         && incoming().umbralProximoMantenimiento >= 0
         && incoming().umbralProximoMantenimiento <= 1

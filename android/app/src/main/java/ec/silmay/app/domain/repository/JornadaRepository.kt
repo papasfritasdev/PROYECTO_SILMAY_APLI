@@ -26,7 +26,14 @@ interface JornadaRepository {
     suspend fun obtenerJornadaPorUuid(uuid: String): AppResult<Jornada?>
 
     /**
-     * Obtiene el último horómetro registrado para la máquina indicada, para sugerirlo al operador.
+     * Horómetro acumulado de la máquina según el servidor (`maquinaria.horometroActual`,
+     * que actualiza `procesarJornada`), leído de la caché local.
      */
     suspend fun obtenerUltimoHorometroMaquina(maquinaId: String): AppResult<Double?>
+
+    /**
+     * Mayor horómetro final de las jornadas cerradas de este usuario para la máquina, aunque
+     * aún no se hayan sincronizado (HU-18 CA1). `null` si no hay ninguna.
+     */
+    suspend fun obtenerUltimoHorometroFinalLocal(userId: String, maquinaId: String): AppResult<Double?>
 }

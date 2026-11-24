@@ -1,6 +1,8 @@
 package ec.silmay.app.di
 
 import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
@@ -11,6 +13,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import ec.silmay.app.BuildConfig
 import ec.silmay.app.data.device.DispositivoRepositoryImpl
+import ec.silmay.app.data.device.SecuenciaDispositivoPreferencias
 import ec.silmay.app.data.repository.DespachoRepositoryImpl
 import ec.silmay.app.data.repository.FirestoreRegistroOperativoRepository
 import ec.silmay.app.data.repository.FunctionsAuditoriaRechazosRepository
@@ -25,18 +28,27 @@ import ec.silmay.app.data.sync.ProgramadorSincronizacion
 import ec.silmay.app.data.sync.ProgramadorSincronizacionWorkManager
 import ec.silmay.app.data.sync.GeneradorUuidV4
 import ec.silmay.app.data.sync.RelojSistema
+import ec.silmay.app.data.sync.TareasAlConectar
+import ec.silmay.app.data.tiempo.RelojConfiableAndroid
 import ec.silmay.app.domain.repository.AuditoriaRechazosRepository
 import ec.silmay.app.domain.repository.AuthRepository
+import ec.silmay.app.domain.repository.CatalogoRepository
 import ec.silmay.app.domain.repository.DespachoRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
 import ec.silmay.app.domain.repository.NetworkMonitor
 import ec.silmay.app.domain.repository.RegistroOperativoRepository
+import ec.silmay.app.domain.repository.SecuenciaDispositivoRepository
 import ec.silmay.app.domain.repository.SincronizacionRepository
 import ec.silmay.app.domain.usecase.CerrarJornadaUseCase
 import ec.silmay.app.domain.usecase.GuardarRegistroOperativoUseCase
 import ec.silmay.app.domain.usecase.IniciarJornadaUseCase
+import ec.silmay.app.domain.usecase.ObtenerHorometroReferenciaUseCase
+import ec.silmay.app.domain.usecase.PausarJornadaUseCase
+import ec.silmay.app.domain.usecase.ReanudarJornadaUseCase
 import ec.silmay.app.domain.usecase.RegistrarDespachoUseCase
+import ec.silmay.app.domain.tiempo.RelojConfiable
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +64,7 @@ object SyncModule {
     private const val FUNCTIONS_EMULATOR_PORT = 5001
     private const val PREFS_DISPOSITIVO = "silmay_dispositivo"
     private const val PREFS_SYNC = "silmay_sync"
+    private const val PREFS_TIEMPO = "silmay_tiempo"
 
     @Provides
     @Singleton
@@ -148,25 +161,83 @@ object SyncModule {
         registroOperativoRepository: RegistroOperativoRepository
     ): JornadaRepository = JornadaRepositoryImpl(firestore, registroOperativoRepository)
 
+    // ------------------------------------------------------------ HU-18: control sistémico
+
+    @Provides
+    @Singleton
+    fun provideRelojConfiableAndroid(@ApplicationContext context: Context): RelojConfiableAndroid =
+        RelojConfiableAndroid(
+            preferencias = context.getSharedPreferences(PREFS_TIEMPO, Context.MODE_PRIVATE),
+            relojDispositivo = System::currentTimeMillis,
+            elapsedRealtime = SystemClock::elapsedRealtime,
+            numeroArranque = { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1) }
+        )
+
+    @Provides
+    @Singleton
+    fun provideRelojConfiable(reloj: RelojConfiableAndroid): RelojConfiable = reloj
+
+    @Provides
+    @Singleton
+    fun provideSecuenciaDispositivo(@ApplicationContext context: Context): SecuenciaDispositivoRepository =
+        SecuenciaDispositivoPreferencias(context.getSharedPreferences(PREFS_DISPOSITIVO, Context.MODE_PRIVATE))
+
+    @Provides
+    @Singleton
+    fun provideTareasAlConectar(
+        auth: FirebaseAuth,
+        networkMonitor: NetworkMonitor,
+        reloj: RelojConfiableAndroid,
+        catalogoRepository: CatalogoRepository
+    ): TareasAlConectar = TareasAlConectar(
+        auth = auth,
+        networkMonitor = networkMonitor,
+        alcance = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        // `iat` de un token recién emitido = hora del servidor (segundos).
+        obtenerHoraServidorMs = {
+            auth.currentUser?.getIdToken(true)?.await()?.issuedAtTimestamp?.takeIf { it > 0 }?.times(1000)
+        },
+        registrarAnclaHora = reloj::registrarAncla,
+        actualizarCatalogos = catalogoRepository::actualizarDesdeServidor,
+        relojMonotonicoMs = SystemClock::elapsedRealtime
+    )
+
+    @Provides
+    @Singleton
+    fun provideObtenerHorometroReferencia(jornadaRepository: JornadaRepository): ObtenerHorometroReferenciaUseCase =
+        ObtenerHorometroReferenciaUseCase(jornadaRepository)
+
     @Provides
     @Singleton
     fun provideIniciarJornadaUseCase(
         authRepository: AuthRepository,
         dispositivoRepository: DispositivoRepository,
-        jornadaRepository: JornadaRepository
+        jornadaRepository: JornadaRepository,
+        obtenerHorometroReferencia: ObtenerHorometroReferenciaUseCase,
+        secuencia: SecuenciaDispositivoRepository,
+        reloj: RelojConfiable
     ): IniciarJornadaUseCase = IniciarJornadaUseCase(
-        authRepository = authRepository,
-        dispositivoRepository = dispositivoRepository,
-        jornadaRepository = jornadaRepository,
-        generadorUuid = GeneradorUuidV4(),
-        reloj = RelojSistema()
+        authRepository, dispositivoRepository, jornadaRepository, obtenerHorometroReferencia,
+        secuencia, GeneradorUuidV4(), reloj
     )
 
     @Provides
     @Singleton
+    fun providePausarJornadaUseCase(jornadaRepository: JornadaRepository, reloj: RelojConfiable): PausarJornadaUseCase =
+        PausarJornadaUseCase(jornadaRepository, GeneradorUuidV4(), reloj)
+
+    @Provides
+    @Singleton
+    fun provideReanudarJornadaUseCase(jornadaRepository: JornadaRepository, reloj: RelojConfiable): ReanudarJornadaUseCase =
+        ReanudarJornadaUseCase(jornadaRepository, reloj)
+
+    @Provides
+    @Singleton
     fun provideCerrarJornadaUseCase(
-        jornadaRepository: JornadaRepository
-    ): CerrarJornadaUseCase = CerrarJornadaUseCase(jornadaRepository)
+        jornadaRepository: JornadaRepository,
+        catalogoRepository: CatalogoRepository,
+        reloj: RelojConfiable
+    ): CerrarJornadaUseCase = CerrarJornadaUseCase(jornadaRepository, catalogoRepository, reloj)
 
     @Provides
     @Singleton
@@ -181,13 +252,12 @@ object SyncModule {
         authRepository: AuthRepository,
         dispositivoRepository: DispositivoRepository,
         jornadaRepository: JornadaRepository,
-        despachoRepository: DespachoRepository
+        despachoRepository: DespachoRepository,
+        catalogoRepository: CatalogoRepository,
+        secuencia: SecuenciaDispositivoRepository,
+        reloj: RelojConfiable
     ): RegistrarDespachoUseCase = RegistrarDespachoUseCase(
-        authRepository = authRepository,
-        dispositivoRepository = dispositivoRepository,
-        jornadaRepository = jornadaRepository,
-        despachoRepository = despachoRepository,
-        generadorUuid = GeneradorUuidV4(),
-        reloj = RelojSistema()
+        authRepository, dispositivoRepository, jornadaRepository, despachoRepository,
+        catalogoRepository, secuencia, GeneradorUuidV4(), reloj
     )
 }

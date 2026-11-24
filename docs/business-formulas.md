@@ -19,6 +19,16 @@ Este documento especifica la lógica ejecutable, cálculos matemáticos, formato
 2. $\text{Horómetro\_Final} > \text{Horómetro\_Inicial}$ (Si no cumple: emitir `MSG-05`).
 3. $\sum \text{Horas\_Restadas} < \text{Horas\_Brutas}$ (Si no cumple: emitir `MSG-12`).
 4. Cada deducción individual debe tener una duración $> 0$ con máximo 1 decimal.
+5. **Duración mínima (Sprint 4, MSG-19):** la duración real (sin redondear) debe ser $\ge 0{,}1$ h (6 minutos). Reemplaza el piso artificial de 0,1 h del Sprint 3, que alteraba las horas facturadas.
+6. **Redondeo:** 1 decimal con empates al par (`kotlin.math.round` en el móvil; mismo criterio en `procesarJornada`).
+
+### 1.3 Control sistémico de la jornada (HU-18, Sprint 4)
+- **Hora confiable:** inicio, pausas y salida los fija el sistema con la hora del servidor proyectada con el reloj monotónico del equipo. Si el reloj del teléfono difiere más de 5 min, o retrocede sin referencia del servidor, el registro se marca `reloj-sospechoso`.
+- **Horas restadas:** se registran con "Pausar"/"Reanudar"; $\text{duracionHoras} = \text{redondeo}_1(\text{fin} - \text{inicio})$. Las pausas de menos de 0,1 h se descartan.
+- **Horómetro inicial:** $\text{referencia} = \max(\text{maquinaria.horometroActual}, \text{último horómetro final local})$. Un valor distinto exige motivo y marca `horometro-ajustado`.
+- **Coherencia del motor (no bloquea, marca revisión):**
+  $$\text{Horas Efectivas} - \text{tol} \le \Delta\text{Horómetro} \le \text{Horas Brutas} + \text{tol}$$
+  con `tol = parametros/sistema.toleranciaHorometroHoras` (1 h por defecto). Fuera de rango: `delta-supera-jornada` o `delta-inferior-a-horas-efectivas`.
 
 ---
 
@@ -67,6 +77,7 @@ $$\text{Resultado Operativo} = \sum \text{Ingresos (Despachos)} - \sum \text{Gas
 
 ## 5. Reglas de Localización y Formatos de Datos (RNF-24)
 
+- **Valor del despacho (HU-18 CA5, Sprint 4):** $\text{valorCatálogo} = \text{redondeo}_2(\text{cantidad} \times \text{precioUnitario})$; $\text{valorUSD} = \text{valorCatálogo} - \text{descuento}$, con $0 \le \text{descuento} < \text{valorCatálogo}$ y motivo obligatorio si hay descuento. Los viajes son enteros.
 - **Moneda:** Dólares estadounidenses (USD) con 2 decimales (`BigDecimal` en Kotlin / `number` con redondeo estricto a 2 decimales en TypeScript). Montos deben ser $> 0$.
 - **Zona Horaria Oficial:** `America/Guayaquil` (UTC-05:00).
 - **Formato de Fechas:** 

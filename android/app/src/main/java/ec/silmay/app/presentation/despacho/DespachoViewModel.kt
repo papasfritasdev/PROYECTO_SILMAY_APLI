@@ -14,6 +14,8 @@ import ec.silmay.app.domain.model.UnidadMedida
 import ec.silmay.app.domain.repository.AuthRepository
 import ec.silmay.app.domain.repository.CatalogoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
+import ec.silmay.app.domain.usecase.CotizacionDespacho
+import ec.silmay.app.domain.usecase.CotizadorDespacho
 import ec.silmay.app.domain.usecase.RegistrarDespachoParams
 import ec.silmay.app.domain.usecase.RegistrarDespachoUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,24 +27,41 @@ import javax.inject.Inject
 
 data class DespachoUiState(
     val cargando: Boolean = true,
+    val procesando: Boolean = false,
     val jornadaActiva: Jornada? = null,
     val materiales: List<ItemCatalogo> = emptyList(),
     val clientes: List<ItemCatalogo> = emptyList(),
     val volquetas: List<Maquinaria> = emptyList(),
     val lugares: List<ItemCatalogo> = emptyList(),
-    val materialSeleccionado: ItemCatalogo? = null,
-    val unidadMedida: UnidadMedida = UnidadMedida.M3,
+    // HU-18: todas las selecciones empiezan vacías.
+    val material: ItemCatalogo? = null,
+    val unidad: UnidadMedida? = null,
     val cantidad: String = "",
-    val clienteSeleccionado: ItemCatalogo? = null,
-    val volquetaSeleccionada: Maquinaria? = null,
-    val lugarSeleccionado: ItemCatalogo? = null,
-    val metodoCobro: MetodoCobro = MetodoCobro.EFECTIVO,
-    val valorUSD: String = "",
+    val cliente: ItemCatalogo? = null,
+    val volqueta: Maquinaria? = null,
+    val metodoCobro: MetodoCobro? = null,
+    val lugar: ItemCatalogo? = null,
+    val aplicarDescuento: Boolean = false,
+    val descuento: String = "",
+    val motivoDescuento: String = "",
+    /** Valores que calcula el sistema (vista previa). */
+    val cotizacion: CotizacionDespacho? = null,
+    /** Por qué no se puede calcular aún (p. ej. material sin precio, MSG-21). */
+    val errorCotizacion: AppMessage? = null,
     val errorMensaje: AppMessage? = null,
-    val errorCamposIncompletos: Boolean = false,
-    val operacionExitosa: Boolean = false
-)
+    val camposFaltantes: Boolean = false,
+    /** Se incrementa con cada despacho guardado (dispara el aviso en pantalla). */
+    val guardados: Int = 0
+) {
+    val lugarHeredado: ItemCatalogo? get() = jornadaActiva?.let { j ->
+        lugares.firstOrNull { it.id == j.lugarId } ?: ItemCatalogo(j.lugarId, j.lugarId)
+    }
+}
 
+/**
+ * ViewModel del despacho (HU-03, HU-18): sin preselecciones, valor calculado por el sistema
+ * con el precio de catálogo y descuento solo con motivo.
+ */
 @HiltViewModel
 class DespachoViewModel @Inject constructor(
     private val authRepository: AuthRepository,
@@ -66,139 +85,110 @@ class DespachoViewModel @Inject constructor(
                 _uiState.update { it.copy(cargando = false, errorMensaje = AppMessage.MSG_18) }
                 return@launch
             }
-
-            // Jornada activa para heredar lugarId
-            val jornadaResult = jornadaRepository.obtenerJornadaAbierta(sesion.uid)
-            val jornadaActiva = (jornadaResult as? AppResult.Success)?.data
-
-            // Materiales
-            val materialesResult = catalogoRepository.obtenerItems(TipoCatalogo.MATERIALES, soloActivos = true)
-            val materiales = (materialesResult as? AppResult.Success)?.data ?: emptyList()
-
-            // Clientes
-            val clientesResult = catalogoRepository.obtenerItems(TipoCatalogo.CLIENTES, soloActivos = true)
-            val clientes = (clientesResult as? AppResult.Success)?.data ?: emptyList()
-
-            // Maquinaria (filtrar volquetas)
-            val maquinasResult = catalogoRepository.obtenerMaquinaria(soloOperativas = true)
-            val todasMaquinas = (maquinasResult as? AppResult.Success)?.data ?: emptyList()
-            val volquetas = todasMaquinas.filter { it.esVolqueta }
-
-            // Lugares
-            val lugaresResult = catalogoRepository.obtenerItems(TipoCatalogo.LUGARES, soloActivos = true)
-            val lugares = (lugaresResult as? AppResult.Success)?.data ?: emptyList()
-
-            val lugarHeredado = if (jornadaActiva != null) {
-                lugares.find { it.id == jornadaActiva.lugarId } ?: ItemCatalogo(jornadaActiva.lugarId, jornadaActiva.lugarId)
-            } else {
-                lugares.firstOrNull()
-            }
-
-            _uiState.update { state ->
-                state.copy(
+            val jornada = (jornadaRepository.obtenerJornadaAbierta(sesion.uid) as? AppResult.Success)?.data
+            suspend fun items(tipo: TipoCatalogo) =
+                (catalogoRepository.obtenerItems(tipo) as? AppResult.Success)?.data.orEmpty()
+            val volquetas = (catalogoRepository.obtenerMaquinaria(soloOperativas = true) as? AppResult.Success)
+                ?.data.orEmpty().filter { it.esVolqueta }
+            _uiState.update {
+                it.copy(
                     cargando = false,
-                    jornadaActiva = jornadaActiva,
-                    materiales = materiales,
-                    clientes = clientes,
-                    volquetas = volquetas,
-                    lugares = lugares,
-                    materialSeleccionado = materiales.firstOrNull(),
-                    clienteSeleccionado = clientes.firstOrNull(),
-                    volquetaSeleccionada = volquetas.firstOrNull(),
-                    lugarSeleccionado = lugarHeredado
+                    jornadaActiva = jornada,
+                    materiales = items(TipoCatalogo.MATERIALES),
+                    clientes = items(TipoCatalogo.CLIENTES),
+                    lugares = items(TipoCatalogo.LUGARES),
+                    volquetas = volquetas
                 )
             }
         }
     }
 
-    fun alSeleccionarMaterial(item: ItemCatalogo) {
-        _uiState.update { it.copy(materialSeleccionado = item) }
+    fun alSeleccionarMaterial(item: ItemCatalogo) = actualizar { it.copy(material = item) }
+
+    fun alSeleccionarUnidad(unidad: UnidadMedida) = actualizar { it.copy(unidad = unidad, cantidad = "") }
+
+    fun alCambiarCantidad(valor: String) = actualizar { it.copy(cantidad = valor) }
+
+    fun alSeleccionarCliente(item: ItemCatalogo) = actualizar { it.copy(cliente = item) }
+
+    fun alSeleccionarVolqueta(item: Maquinaria) = actualizar { it.copy(volqueta = item) }
+
+    fun alSeleccionarMetodoCobro(metodo: MetodoCobro) = actualizar { it.copy(metodoCobro = metodo) }
+
+    fun alSeleccionarLugar(item: ItemCatalogo) = actualizar { it.copy(lugar = item) }
+
+    fun alCambiarAplicarDescuento(valor: Boolean) =
+        actualizar { it.copy(aplicarDescuento = valor, descuento = "", motivoDescuento = "") }
+
+    fun alCambiarDescuento(valor: String) = actualizar { it.copy(descuento = valor) }
+
+    fun alCambiarMotivoDescuento(valor: String) = actualizar { it.copy(motivoDescuento = valor) }
+
+    fun limpiarMensaje() = _uiState.update { it.copy(errorMensaje = null, camposFaltantes = false) }
+
+    /** Aplica un cambio del formulario y recalcula la vista previa del valor. */
+    private fun actualizar(cambio: (DespachoUiState) -> DespachoUiState) =
+        _uiState.update { recotizar(cambio(it).copy(errorMensaje = null)) }
+
+    private fun recotizar(estado: DespachoUiState): DespachoUiState {
+        val material = estado.material
+        val unidad = estado.unidad
+        val cantidad = estado.cantidad.toDoubleOrNull()
+        if (material == null || unidad == null || cantidad == null || cantidad <= 0.0) {
+            // Sin datos suficientes solo se informa la falta de precio (útil al elegir material).
+            val sinPrecio = material != null && unidad != null && material.precioPara(unidad) == null
+            return estado.copy(cotizacion = null, errorCotizacion = if (sinPrecio) AppMessage.MSG_21 else null)
+        }
+        val descuento = if (estado.aplicarDescuento) estado.descuento.toDoubleOrNull() ?: 0.0 else 0.0
+        return when (val r = CotizadorDespacho.calcular(material, unidad, cantidad, descuento)) {
+            is AppResult.Success -> estado.copy(cotizacion = r.data, errorCotizacion = null)
+            is AppResult.Error -> estado.copy(cotizacion = null, errorCotizacion = r.message)
+        }
     }
 
-    fun alSeleccionarUnidad(unidad: UnidadMedida) {
-        _uiState.update { it.copy(unidadMedida = unidad) }
-    }
+    fun guardarDespacho(alertaHaptica: () -> Unit = {}) {
+        val estado = _uiState.value
+        val lugarId = estado.lugarHeredado?.id ?: estado.lugar?.id
+        val cantidad = estado.cantidad.toDoubleOrNull()
+        if (estado.material == null || estado.unidad == null || cantidad == null || estado.cliente == null ||
+            estado.volqueta == null || estado.metodoCobro == null || lugarId == null
+        ) {
+            _uiState.update { it.copy(errorMensaje = AppMessage.MSG_24, camposFaltantes = true) }
+            alertaHaptica()
+            return
+        }
 
-    fun alCambiarCantidad(valor: String) {
-        _uiState.update { it.copy(cantidad = valor, errorCamposIncompletos = false) }
-    }
-
-    fun alSeleccionarCliente(item: ItemCatalogo) {
-        _uiState.update { it.copy(clienteSeleccionado = item) }
-    }
-
-    fun alSeleccionarVolqueta(item: Maquinaria) {
-        _uiState.update { it.copy(volquetaSeleccionada = item) }
-    }
-
-    fun alSeleccionarLugar(item: ItemCatalogo) {
-        _uiState.update { it.copy(lugarSeleccionado = item) }
-    }
-
-    fun alSeleccionarMetodoCobro(metodo: MetodoCobro) {
-        _uiState.update { it.copy(metodoCobro = metodo) }
-    }
-
-    fun alCambiarValorUSD(valor: String) {
-        _uiState.update { it.copy(valorUSD = valor, errorCamposIncompletos = false) }
-    }
-
-    fun limpiarMensaje() {
-        _uiState.update { it.copy(errorMensaje = null, errorCamposIncompletos = false, operacionExitosa = false) }
-    }
-
-    fun guardarDespacho(alertaHaptica: () -> Unit = {}, onExito: () -> Unit = {}) {
         viewModelScope.launch {
-            val state = _uiState.value
-            val material = state.materialSeleccionado
-            val cliente = state.clienteSeleccionado
-            val volqueta = state.volquetaSeleccionada
-            val cantidad = state.cantidad.toDoubleOrNull()
-            val valor = state.valorUSD.toDoubleOrNull()
-            val lugarId = state.jornadaActiva?.lugarId ?: state.lugarSeleccionado?.id
-
-            // HU-03 CA2: Validación local inmediata con aviso háptico
-            if (material == null || cliente == null || volqueta == null || lugarId.isNullOrBlank() ||
-                cantidad == null || cantidad <= 0.0 || valor == null || valor <= 0.0) {
-                _uiState.update {
-                    it.copy(
-                        errorCamposIncompletos = true,
-                        errorMensaje = if (valor != null && valor <= 0.0) AppMessage.MSG_07 else null
+            _uiState.update { it.copy(procesando = true, errorMensaje = null, camposFaltantes = false) }
+            val params = RegistrarDespachoParams(
+                materialId = estado.material.id,
+                unidadMedida = estado.unidad,
+                cantidad = cantidad,
+                clienteId = estado.cliente.id,
+                volquetaId = estado.volqueta.codigoInterno,
+                metodoCobro = estado.metodoCobro,
+                lugarId = lugarId,
+                descuentoUSD = if (estado.aplicarDescuento) estado.descuento.toDoubleOrNull() ?: 0.0 else 0.0,
+                motivoDescuento = estado.motivoDescuento.takeIf { estado.aplicarDescuento }
+            )
+            when (val resultado = registrarDespachoUseCase(params)) {
+                // HU-18: tras guardar se limpia todo (sin arrastrar selecciones al siguiente
+                // despacho), salvo el frente, que es el del turno.
+                is AppResult.Success -> _uiState.update {
+                    DespachoUiState(
+                        cargando = false,
+                        jornadaActiva = it.jornadaActiva,
+                        materiales = it.materiales,
+                        clientes = it.clientes,
+                        volquetas = it.volquetas,
+                        lugares = it.lugares,
+                        lugar = it.lugar,
+                        guardados = it.guardados + 1
                     )
                 }
-                alertaHaptica()
-                return@launch
-            }
-
-            _uiState.update { it.copy(cargando = true, errorMensaje = null, errorCamposIncompletos = false) }
-
-            val params = RegistrarDespachoParams(
-                materialId = material.id,
-                unidadMedida = state.unidadMedida,
-                cantidad = cantidad,
-                clienteId = cliente.id,
-                volquetaId = volqueta.codigoInterno,
-                lugarId = lugarId,
-                metodoCobro = state.metodoCobro,
-                valorUSD = valor
-            )
-
-            when (val resultado = registrarDespachoUseCase(params)) {
-                is AppResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            cargando = false,
-                            operacionExitosa = true,
-                            cantidad = "",
-                            valorUSD = ""
-                        )
-                    }
-                    onExito()
-                }
                 is AppResult.Error -> {
-                    _uiState.update {
-                        it.copy(cargando = false, errorMensaje = resultado.message)
-                    }
+                    // CA3: los datos digitados se conservan para reintentar.
+                    _uiState.update { it.copy(procesando = false, errorMensaje = resultado.message) }
                     alertaHaptica()
                 }
             }

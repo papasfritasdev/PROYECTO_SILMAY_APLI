@@ -19,6 +19,11 @@ interface ItemCatalogo {
   id: string;
   nombre: string;
   activo: boolean;
+  /** Solo `motivos` (HU-18): la condición de falla la decide el catálogo, no el operador. */
+  esFalla?: boolean;
+  /** Solo `materiales` (HU-18 CA5): precio de venta por unidad en USD. */
+  precioM3USD?: number | null;
+  precioViajeUSD?: number | null;
 }
 
 /** Código gRPC ALREADY_EXISTS devuelto por create() sobre un documento existente. */
@@ -44,15 +49,22 @@ const CATALOGOS_CANONICOS: Record<'materiales' | 'rubros' | 'motivos', ItemCatal
   materiales: items(['Arena normal', 'Arena fina', 'Piedra', 'Ripio']),
   // firebase-schema §2.4 (enum gastos.rubro)
   rubros: items(['Combustible', 'Viáticos', 'Repuestos', 'Otros']),
-  // business-formulas §1.1 y firebase-schema §2.2 (deducciones.esFalla)
-  motivos: items([
-    'Almuerzo',
-    'Traslado',
-    'Clima',
-    'Falla mecánica',
-    'Falla hidráulica',
-    'Neumáticos'
-  ])
+  // business-formulas §1.1, firebase-schema §2.2 y HU-05 CA1 (deducciones.esFalla)
+  motivos: [
+    ...items(['Almuerzo', 'Traslado', 'Clima', 'Otro']).map((m) => ({ ...m, esFalla: false })),
+    ...items(['Falla mecánica', 'Falla hidráulica', 'Neumáticos']).map((m) => ({ ...m, esFalla: true }))
+  ]
+};
+
+/**
+ * Precios de EJEMPLO solo para el emulador (HU-18 CA5). Los precios reales los define la
+ * administración de SILMAY; sin precio, la app bloquea el despacho con MSG-21.
+ */
+const PRECIOS_DEMO: Record<string, { precioM3USD: number; precioViajeUSD: number }> = {
+  'arena-normal': { precioM3USD: 12, precioViajeUSD: 96 },
+  'arena-fina': { precioM3USD: 15, precioViajeUSD: 120 },
+  piedra: { precioM3USD: 18, precioViajeUSD: 144 },
+  ripio: { precioM3USD: 10, precioViajeUSD: 80 }
 };
 
 /**
@@ -107,6 +119,9 @@ async function main(): Promise<void> {
     ...CATALOGOS_CANONICOS,
     ...(isLocal ? CATALOGOS_DEMO : {})
   };
+  if (isLocal) {
+    catalogos.materiales = CATALOGOS_CANONICOS.materiales.map((m) => ({ ...m, ...PRECIOS_DEMO[m.id] }));
+  }
 
   let creados = 0;
   let existentes = 0;

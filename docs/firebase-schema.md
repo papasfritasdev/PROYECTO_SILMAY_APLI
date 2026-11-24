@@ -61,6 +61,16 @@ Registro de turnos de maquinaria pesada.
   - `severidad` (string enum | null): `'leve' | 'moderada' | 'critica'`.
   - `descripcion` (string | null): Descripción detallada (mínimo 10 caracteres si es falla).
   - `coordenadas` (map | null): `{ lat: number, lng: number }` capturadas puntualmente.
+  - `inicio` (timestamp | null, Sprint 4): inicio de la pausa ("Pausar"), con hora confiable.
+  - `fin` (timestamp | null, Sprint 4): fin de la pausa ("Reanudar"); `null` mientras está en curso. `duracionHoras` lo calcula el sistema a partir de ambos (HU-18).
+  - Nota: `motivo` guarda el **ID** del catálogo `motivos` (no el nombre) y `esFalla` se deriva del catálogo.
+- **Control sistémico (HU-18, Sprint 4):**
+  - `secuenciaDispositivo` (integer ≥ 1, inmutable): correlativo del dispositivo para detectar registros omitidos.
+  - `controlTiempo` (map, inmutable): evidencia de la hora de inicio `{ fuente: 'servidor' | 'dispositivo', elapsedRealtimeMs, desfaseMs | null, sospechoso: bool }`.
+  - `controlTiempoCierre` (map | null): igual para la hora de salida (obligatorio si `estado == 'cerrada'`).
+  - `horometroReferencia` (number | null, inmutable): último horómetro conocido de la máquina al abrir.
+  - `horometroAjustado` (bool, inmutable) y `motivoAjusteHorometro` (string | null, inmutable; obligatorio si se ajustó).
+  - `requiereRevision` (bool) y `motivosRevision` (array de códigos: `reloj-sospechoso`, `horometro-ajustado`, `delta-supera-jornada`, `delta-inferior-a-horas-efectivas`).
 - Campos de control: `userId`, `deviceId`, `zona`, `createdAtClient`, `syncedAtServer`, `revisionCliente`.
 
 ### 2.3 Colección `despachos`
@@ -79,6 +89,12 @@ Registro offline de ventas y salidas de material pétreo.
 - `validadoPor` (string | null): UID del Contador que revisó el registro.
 - `fechaValidacion` (timestamp | null): Fecha de la validación contable.
 - `comentarioValidacion` (string | null): Justificación (obligatoria si es `'observado'`).
+- **Valor calculado por el sistema (HU-18 CA5, Sprint 4):**
+  - `precioUnitarioUSD` (number > 0): precio del catálogo de materiales para la unidad elegida.
+  - `valorCatalogoUSD` (number > 0): `cantidad × precioUnitarioUSD`, redondeado a 2 decimales.
+  - `descuentoUSD` (number ≥ 0 y < `valorCatalogoUSD`) y `motivoDescuento` (string | null, obligatorio si hay descuento).
+  - `valorUSD = valorCatalogoUSD − descuentoUSD`. Las reglas verifican la aritmética (±0,005) y que los `viajes` sean enteros.
+  - `secuenciaDispositivo` (integer ≥ 1) y `controlTiempo` (map), como en `jornadas`.
 - Campos de control: `userId`, `deviceId`, `zona`, `createdAtClient`, `syncedAtServer`, `revisionCliente`.
 
 ### 2.4 Colección `gastos`
@@ -159,11 +175,14 @@ Catálogos maestros del sistema (tipos: `materiales`, `clientes`, `lugares`, `ru
 - `id` (string, PK): Slug o ID único.
 - `nombre` (string, Unique por tipo): Denominación del elemento.
 - `activo` (boolean): `true` (vigente) o `false` (baja lógica; prohibido borrar registros).
+- Solo `materiales` (HU-18 CA5, Sprint 4): `precioM3USD` y `precioViajeUSD` (number ≥ 0 | null), precio de venta por unidad. Sin precio para la unidad elegida, la app bloquea el despacho (MSG-21).
+- Solo `motivos` (HU-18, Sprint 4): `esFalla` (boolean). La condición de falla la decide el catálogo, no el operador; sin el campo se usan los IDs `falla-mecanica`, `falla-hidraulica`, `neumaticos`.
 
 ### 2.11 Colección `parametros`
 Configuraciones globales del sistema (documento único `sistema`).
 - `umbralProximoMantenimiento` (number, rango 0.0 - 1.0): Por defecto `0.90`.
 - `zonaHoraria` (string): Por defecto `'America/Guayaquil'`.
+- `toleranciaHorometroHoras` (number > 0, opcional, Sprint 4): margen de coherencia Δ horómetro vs horas (HU-18 CA2). Por defecto `1.0`.
 
 ### 2.12 Colección `auditoria`
 Bitácora inmutable append-only gestionada exclusivamente por Cloud Functions.

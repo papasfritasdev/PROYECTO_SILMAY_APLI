@@ -19,7 +19,7 @@ import ec.silmay.app.R
 import ec.silmay.app.presentation.despacho.DespachoScreen
 import ec.silmay.app.presentation.despacho.DespachoViewModel
 import ec.silmay.app.presentation.jornada.AperturaJornadaScreen
-import ec.silmay.app.presentation.jornada.CierreJornadaScreen
+import ec.silmay.app.presentation.jornada.JornadaEnCursoScreen
 import ec.silmay.app.presentation.jornada.JornadaViewModel
 import ec.silmay.app.presentation.login.LoginScreen
 import ec.silmay.app.presentation.login.LoginViewModel
@@ -122,7 +122,7 @@ private fun GrafoSilmay(
                     onVolver = { navController.popBackStack() }
                 )
             } else {
-                CierreJornadaScreen(
+                JornadaEnCursoScreen(
                     viewModel = jornadaViewModel,
                     onVolver = { navController.popBackStack() }
                 )

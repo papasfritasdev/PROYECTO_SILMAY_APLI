@@ -65,7 +65,7 @@ private fun coloresCampo() = OutlinedTextFieldDefaults.colors(
 
 /** Etiqueta encima del campo (no flotante, guía §5): siempre visible aunque haya valor. */
 @Composable
-private fun EtiquetaCampo(texto: String) {
+internal fun EtiquetaCampo(texto: String) {
     Text(
         text = texto,
         style = MaterialTheme.typography.titleSmall,
@@ -75,7 +75,7 @@ private fun EtiquetaCampo(texto: String) {
 }
 
 @Composable
-private fun TextoApoyo(ayuda: String?, error: String?) {
+internal fun TextoApoyo(ayuda: String?, error: String?) {
     when {
         error != null -> Text(error, color = PaletaSilmay.Peligro700, style = MaterialTheme.typography.bodySmall)
         ayuda != null -> Text(ayuda, color = PaletaSilmay.Pizarra600, style = MaterialTheme.typography.bodySmall)
@@ -244,7 +244,9 @@ fun CampoCalculado(
     etiqueta: String,
     valor: String,
     modifier: Modifier = Modifier,
-    unidad: String? = null
+    unidad: String? = null,
+    /** Solo el candado, sin la leyenda (espacios angostos como diálogos); se sigue anunciando. */
+    compacto: Boolean = false
 ) {
     val leyenda = stringResource(R.string.campo_calculado)
     val textoValor = if (unidad != null) "$valor $unidad" else valor
@@ -272,7 +274,9 @@ fun CampoCalculado(
                     tint = PaletaSilmay.Pizarra600,
                     modifier = Modifier.size(20.dp)
                 )
-                Text(leyenda, style = MaterialTheme.typography.labelSmall, color = PaletaSilmay.Pizarra600)
+                if (!compacto) {
+                    Text(leyenda, style = MaterialTheme.typography.labelSmall, color = PaletaSilmay.Pizarra600)
+                }
             }
         }
     }
@@ -288,7 +292,7 @@ fun <T> CampoSeleccion(
     etiqueta: String,
     opciones: List<T>,
     seleccionado: T?,
-    textoDe: (T) -> String,
+    textoDe: @Composable (T) -> String,
     onSeleccion: (T) -> Unit,
     modifier: Modifier = Modifier,
     error: String? = null,
@@ -302,7 +306,7 @@ fun <T> CampoSeleccion(
             onExpandedChange = { if (habilitado) expandido = it }
         ) {
             OutlinedTextField(
-                value = seleccionado?.let(textoDe) ?: stringResource(R.string.campo_seleccione),
+                value = if (seleccionado != null) textoDe(seleccionado) else stringResource(R.string.campo_seleccione),
                 onValueChange = {},
                 readOnly = true,
                 enabled = habilitado,

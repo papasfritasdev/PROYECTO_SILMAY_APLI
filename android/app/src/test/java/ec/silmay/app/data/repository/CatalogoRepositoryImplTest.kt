@@ -39,8 +39,8 @@ class CatalogoRepositoryImplTest {
         val subCol: CollectionReference = mockk()
         val query: Query = mockk()
         val snapshot: QuerySnapshot = mockk()
-        val doc1: DocumentSnapshot = mockk()
-        val doc2: DocumentSnapshot = mockk()
+        val doc1 = instantanea("arena-fina", mapOf("nombre" to "Arena Fina", "activo" to true, "precioM3USD" to 15.0))
+        val doc2 = instantanea("ripio", mapOf("nombre" to "Ripio", "activo" to true))
 
         every { firestore.collection("catalogos") } returns rootCol
         every { rootCol.document("materiales") } returns docTipo
@@ -49,20 +49,12 @@ class CatalogoRepositoryImplTest {
         every { query.get(Source.CACHE) } returns Tasks.forResult(snapshot)
         every { snapshot.documents } returns listOf(doc1, doc2)
 
-        every { doc1.id } returns "arena-fina"
-        every { doc1.getString("nombre") } returns "Arena Fina"
-        every { doc1.getBoolean("activo") } returns true
-
-        every { doc2.id } returns "ripio"
-        every { doc2.getString("nombre") } returns "Ripio"
-        every { doc2.getBoolean("activo") } returns true
-
         val resultado = repo.obtenerItems(TipoCatalogo.MATERIALES, soloActivos = true)
 
         assertTrue(resultado is AppResult.Success)
         val items = (resultado as AppResult.Success).data
         assertEquals(2, items.size)
-        assertEquals(ItemCatalogo("arena-fina", "Arena Fina", true), items[0])
+        assertEquals(ItemCatalogo("arena-fina", "Arena Fina", true, precioM3USD = 15.0), items[0])
         assertEquals(ItemCatalogo("ripio", "Ripio", true), items[1])
     }
 
@@ -161,5 +153,59 @@ class CatalogoRepositoryImplTest {
 
         assertTrue(resultado is AppResult.Error)
         assertEquals(AppMessage.MSG_18, (resultado as AppResult.Error).message)
+    }
+
+    // ---------------------------------------------------------------- HU-18 / HU-07
+
+    @Test
+    fun `mapeo de item - la falla la decide el catalogo, con respaldo por id`() {
+        val porCampo = CatalogoRepositoryImpl.mapearItem(instantanea("electrica", mapOf("nombre" to "Eléctrica", "esFalla" to true)))!!
+        val porId = CatalogoRepositoryImpl.mapearItem(instantanea("falla-hidraulica", mapOf("nombre" to "Falla hidráulica")))!!
+        val noFalla = CatalogoRepositoryImpl.mapearItem(instantanea("almuerzo", mapOf("nombre" to "Almuerzo")))!!
+        assertTrue(porCampo.esFalla)
+        assertTrue(porId.esFalla)
+        assertEquals(false, noFalla.esFalla)
+        assertEquals(null, CatalogoRepositoryImpl.mapearItem(instantanea("x", mapOf("activo" to true))))
+    }
+
+    @Test
+    fun `obtenerParametros lee la tolerancia y usa el valor por defecto si no hay cache`() = runTest {
+        val col: CollectionReference = mockk()
+        val docRef: DocumentReference = mockk()
+        every { firestore.collection("parametros") } returns col
+        every { col.document("sistema") } returns docRef
+        every { docRef.get(Source.CACHE) } returns Tasks.forResult(instantanea("sistema", mapOf("toleranciaHorometroHoras" to 0.5)))
+        assertEquals(0.5, repo.obtenerParametros().toleranciaHorometroHoras, 0.0)
+
+        every { docRef.get(Source.CACHE) } returns Tasks.forResult(instantanea("sistema", mapOf("toleranciaHorometroHoras" to -1.0)))
+        assertEquals(1.0, repo.obtenerParametros().toleranciaHorometroHoras, 0.0)
+
+        every { docRef.get(Source.CACHE) } returns Tasks.forException(IllegalStateException("sin cache"))
+        assertEquals(1.0, repo.obtenerParametros().toleranciaHorometroHoras, 0.0)
+    }
+
+    @Test
+    fun `actualizarDesdeServidor descarga todos los catalogos, maquinaria y parametros`() = runTest {
+        val catalogos: CollectionReference = mockk()
+        val items: CollectionReference = mockk()
+        val tipoDoc: DocumentReference = mockk()
+        val maquinaria: CollectionReference = mockk()
+        val parametros: CollectionReference = mockk()
+        val sistema: DocumentReference = mockk()
+        every { firestore.collection("catalogos") } returns catalogos
+        every { catalogos.document(any()) } returns tipoDoc
+        every { tipoDoc.collection("items") } returns items
+        every { items.get(Source.SERVER) } returns Tasks.forResult(mockk())
+        every { firestore.collection("maquinaria") } returns maquinaria
+        every { maquinaria.get(Source.SERVER) } returns Tasks.forResult(mockk())
+        every { firestore.collection("parametros") } returns parametros
+        every { parametros.document("sistema") } returns sistema
+        every { sistema.get(Source.SERVER) } returns Tasks.forResult(mockk())
+
+        assertTrue(repo.actualizarDesdeServidor())
+        io.mockk.verify(exactly = TipoCatalogo.entries.size) { items.get(Source.SERVER) }
+
+        every { maquinaria.get(Source.SERVER) } returns Tasks.forException(IllegalStateException("sin red"))
+        assertEquals(false, repo.actualizarDesdeServidor())
     }
 }

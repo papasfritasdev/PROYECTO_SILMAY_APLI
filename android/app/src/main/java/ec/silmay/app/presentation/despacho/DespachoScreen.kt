@@ -2,348 +2,200 @@ package ec.silmay.app.presentation.despacho
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import ec.silmay.app.R
-import ec.silmay.app.ui.componentes.SilmayScaffold
 import ec.silmay.app.domain.model.MetodoCobro
 import ec.silmay.app.domain.model.UnidadMedida
+import ec.silmay.app.presentation.comun.Formatos
+import ec.silmay.app.ui.componentes.BotonPrimario
+import ec.silmay.app.ui.componentes.CampoCalculado
+import ec.silmay.app.ui.componentes.CampoNumerico
+import ec.silmay.app.ui.componentes.CampoSeleccion
+import ec.silmay.app.ui.componentes.CampoTexto
+import ec.silmay.app.ui.componentes.FilaInterruptor
+import ec.silmay.app.ui.componentes.IconosSilmay
+import ec.silmay.app.ui.componentes.IndicadorCarga
+import ec.silmay.app.ui.componentes.MensajeEstado
+import ec.silmay.app.ui.componentes.SelectorOpciones
+import ec.silmay.app.ui.componentes.SilmayScaffold
+import ec.silmay.app.ui.componentes.TarjetaSeccion
+import ec.silmay.app.ui.componentes.TipoMensaje
+import ec.silmay.app.ui.theme.DimensionesSilmay
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Registro de despacho (HU-03, HU-18): selecciones de catálogo sin preselección, valor
+ * calculado por el sistema (cantidad × precio de catálogo) y descuento solo con motivo.
+ * Aviso háptico ante errores (HU-03 CA2).
+ */
 @Composable
 fun DespachoScreen(
     viewModel: DespachoViewModel,
     onVolver: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val haptics = LocalHapticFeedback.current
-    val snackbarHostState = remember { SnackbarHostState() }
+    val estado by viewModel.uiState.collectAsState()
+    val haptica = LocalHapticFeedback.current
+    val avisos = remember { SnackbarHostState() }
+    val exito = stringResource(R.string.despacho_guardado_exitoso)
+    val obligatorio = stringResource(R.string.msg_24)
+    fun falta(vacio: Boolean) = obligatorio.takeIf { estado.camposFaltantes && vacio }
 
-    var expandoMateriales by remember { mutableStateOf(false) }
-    var expandoClientes by remember { mutableStateOf(false) }
-    var expandoVolquetas by remember { mutableStateOf(false) }
-    var expandoLugares by remember { mutableStateOf(false) }
-
-    val mensajeExito = stringResource(R.string.despacho_guardado_exitoso)
-    LaunchedEffect(state.operacionExitosa) {
-        if (state.operacionExitosa) {
-            snackbarHostState.showSnackbar(mensajeExito)
-            viewModel.limpiarMensaje()
-        }
+    LaunchedEffect(estado.guardados) {
+        if (estado.guardados > 0) avisos.showSnackbar(exito)
     }
 
     SilmayScaffold(
         titulo = stringResource(R.string.despacho_titulo),
         onVolver = onVolver,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(avisos) },
         modifier = modifier.fillMaxSize()
-    ) { innerPadding ->
+    ) { relleno ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(relleno)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(DimensionesSilmay.MargenPantalla),
+            verticalArrangement = Arrangement.spacedBy(DimensionesSilmay.EspacioCampos)
         ) {
-            if (state.cargando) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    CircularProgressIndicator()
-                }
-            }
+            if (estado.cargando || estado.procesando) IndicadorCarga()
+            estado.errorMensaje?.let { MensajeEstado(it.texto, TipoMensaje.ERROR) }
 
-            // Alerta de error del catálogo (MSG-04, MSG-07, MSG-18)
-            state.errorMensaje?.let { error ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = error.texto,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-
-            // Error de campos incompletos (CA2 / RF-12)
-            if (state.errorCamposIncompletos && state.errorMensaje == null) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.despacho_error_campos),
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-
-            // Indicador de frente de extracción heredado de la jornada activa (HU-03 CA1)
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.despacho_lugar),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Text(
-                        text = state.jornadaActiva?.let { "Frente: ${it.lugarId} (Heredado de la jornada activa)" }
-                            ?: (state.lugarSeleccionado?.nombre ?: "Sin frente asignado"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
-
-            // Selector de Material
-            Text(
-                text = stringResource(R.string.despacho_material),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            ExposedDropdownMenuBox(
-                expanded = expandoMateriales,
-                onExpandedChange = { expandoMateriales = !expandoMateriales },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = state.materialSeleccionado?.nombre ?: "Seleccionar material",
-                    onValueChange = {},
-                    readOnly = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandoMateriales) },
-                    modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+            TarjetaSeccion {
+                CampoSeleccion(
+                    etiqueta = stringResource(R.string.despacho_material),
+                    opciones = estado.materiales,
+                    seleccionado = estado.material,
+                    textoDe = { it.nombre },
+                    onSeleccion = viewModel::alSeleccionarMaterial,
+                    error = falta(estado.material == null)
                 )
-                ExposedDropdownMenu(
-                    expanded = expandoMateriales,
-                    onDismissRequest = { expandoMateriales = false }
-                ) {
-                    state.materiales.forEach { mat ->
-                        DropdownMenuItem(
-                            text = { Text(mat.nombre) },
-                            onClick = {
-                                viewModel.alSeleccionarMaterial(mat)
-                                expandoMateriales = false
+                SelectorOpciones(
+                    etiqueta = stringResource(R.string.despacho_unidad),
+                    opciones = UnidadMedida.entries,
+                    seleccionado = estado.unidad,
+                    textoDe = { stringResource(if (it == UnidadMedida.M3) R.string.unidad_m3 else R.string.unidad_viajes) },
+                    onSeleccion = viewModel::alSeleccionarUnidad,
+                    error = falta(estado.unidad == null)
+                )
+                if (estado.unidad != null) {
+                    val viajes = estado.unidad == UnidadMedida.VIAJES
+                    CampoNumerico(
+                        etiqueta = stringResource(R.string.despacho_cantidad),
+                        valor = estado.cantidad,
+                        onCambio = viewModel::alCambiarCantidad,
+                        decimales = if (viajes) 0 else 1,
+                        paso = if (viajes) 1.0 else 0.5,
+                        sufijo = stringResource(if (viajes) R.string.unidad_viajes else R.string.unidad_m3),
+                        error = falta(estado.cantidad.isBlank())
+                    )
+                }
+            }
+
+            TarjetaSeccion {
+                CampoSeleccion(
+                    etiqueta = stringResource(R.string.despacho_cliente),
+                    opciones = estado.clientes,
+                    seleccionado = estado.cliente,
+                    textoDe = { it.nombre },
+                    onSeleccion = viewModel::alSeleccionarCliente,
+                    error = falta(estado.cliente == null)
+                )
+                val sinPlaca = stringResource(R.string.despacho_sin_placa)
+                CampoSeleccion(
+                    etiqueta = stringResource(R.string.despacho_volqueta),
+                    opciones = estado.volquetas,
+                    seleccionado = estado.volqueta,
+                    textoDe = { stringResource(R.string.despacho_volqueta_opcion, it.codigoInterno, it.placa ?: sinPlaca) },
+                    onSeleccion = viewModel::alSeleccionarVolqueta,
+                    error = falta(estado.volqueta == null)
+                )
+                val heredado = estado.lugarHeredado
+                if (heredado != null) {
+                    CampoCalculado(stringResource(R.string.despacho_lugar), heredado.nombre)
+                } else {
+                    CampoSeleccion(
+                        etiqueta = stringResource(R.string.despacho_lugar),
+                        opciones = estado.lugares,
+                        seleccionado = estado.lugar,
+                        textoDe = { it.nombre },
+                        onSeleccion = viewModel::alSeleccionarLugar,
+                        error = falta(estado.lugar == null)
+                    )
+                }
+                SelectorOpciones(
+                    etiqueta = stringResource(R.string.despacho_metodo_cobro),
+                    opciones = MetodoCobro.entries,
+                    seleccionado = estado.metodoCobro,
+                    textoDe = {
+                        stringResource(
+                            when (it) {
+                                MetodoCobro.EFECTIVO -> R.string.cobro_efectivo
+                                MetodoCobro.TRANSFERENCIA -> R.string.cobro_transferencia
+                                MetodoCobro.CREDITO -> R.string.cobro_credito
                             }
                         )
-                    }
-                }
-            }
-
-            // Unidad de Medida (m3 / viajes)
-            Text(
-                text = stringResource(R.string.despacho_unidad),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                UnidadMedida.entries.forEach { unidad ->
-                    FilterChip(
-                        selected = state.unidadMedida == unidad,
-                        onClick = { viewModel.alSeleccionarUnidad(unidad) },
-                        label = { Text(unidad.valor.uppercase()) }
-                    )
-                }
-            }
-
-            // Cantidad
-            Text(
-                text = stringResource(R.string.despacho_cantidad),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            OutlinedTextField(
-                value = state.cantidad,
-                onValueChange = viewModel::alCambiarCantidad,
-                label = { Text("Cantidad a despachar (> 0)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = RoundedCornerShape(12.dp),
-                isError = state.errorCamposIncompletos && state.cantidad.isBlank(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Selector de Cliente
-            Text(
-                text = stringResource(R.string.despacho_cliente),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            ExposedDropdownMenuBox(
-                expanded = expandoClientes,
-                onExpandedChange = { expandoClientes = !expandoClientes },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = state.clienteSeleccionado?.nombre ?: "Seleccionar cliente",
-                    onValueChange = {},
-                    readOnly = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandoClientes) },
-                    modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                ExposedDropdownMenu(
-                    expanded = expandoClientes,
-                    onDismissRequest = { expandoClientes = false }
-                ) {
-                    state.clientes.forEach { cli ->
-                        DropdownMenuItem(
-                            text = { Text(cli.nombre) },
-                            onClick = {
-                                viewModel.alSeleccionarCliente(cli)
-                                expandoClientes = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            // Selector de Volqueta
-            Text(
-                text = stringResource(R.string.despacho_volqueta),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            ExposedDropdownMenuBox(
-                expanded = expandoVolquetas,
-                onExpandedChange = { expandoVolquetas = !expandoVolquetas },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = state.volquetaSeleccionada?.let { "${it.codigoInterno} (${it.placa ?: it.modelo})" } ?: "Seleccionar volqueta",
-                    onValueChange = {},
-                    readOnly = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandoVolquetas) },
-                    modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                ExposedDropdownMenu(
-                    expanded = expandoVolquetas,
-                    onDismissRequest = { expandoVolquetas = false }
-                ) {
-                    state.volquetas.forEach { vol ->
-                        DropdownMenuItem(
-                            text = { Text("${vol.codigoInterno} - Placa: ${vol.placa ?: "S/P"} (${vol.marca})") },
-                            onClick = {
-                                viewModel.alSeleccionarVolqueta(vol)
-                                expandoVolquetas = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            // Método de Cobro
-            Text(
-                text = stringResource(R.string.despacho_metodo_cobro),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetodoCobro.entries.forEach { metodo ->
-                    FilterChip(
-                        selected = state.metodoCobro == metodo,
-                        onClick = { viewModel.alSeleccionarMetodoCobro(metodo) },
-                        label = { Text(metodo.valor.replaceFirstChar { it.uppercase() }) }
-                    )
-                }
-            }
-
-            // Valor USD
-            Text(
-                text = stringResource(R.string.despacho_valor_usd),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            OutlinedTextField(
-                value = state.valorUSD,
-                onValueChange = viewModel::alCambiarValorUSD,
-                label = { Text("Monto total facturado / pactado (> 0.00)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = RoundedCornerShape(12.dp),
-                isError = state.errorCamposIncompletos && state.valorUSD.isBlank(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Botón Guardar con retroalimentación háptica
-            Button(
-                onClick = {
-                    viewModel.guardarDespacho(
-                        alertaHaptica = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                    )
-                },
-                enabled = !state.cargando,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.despacho_btn_guardar),
-                    style = MaterialTheme.typography.titleMedium
+                    },
+                    onSeleccion = viewModel::alSeleccionarMetodoCobro,
+                    error = falta(estado.metodoCobro == null)
                 )
             }
+
+            // Valor calculado por el sistema (HU-18 CA5)
+            TarjetaSeccion {
+                estado.errorCotizacion?.let { MensajeEstado(it.texto, TipoMensaje.ADVERTENCIA) }
+                estado.cotizacion?.let { c ->
+                    CampoCalculado(stringResource(R.string.despacho_precio_unitario), Formatos.usd(c.precioUnitarioUSD.toDouble()))
+                    CampoCalculado(stringResource(R.string.despacho_valor_catalogo), Formatos.usd(c.valorCatalogoUSD.toDouble()))
+                }
+                FilaInterruptor(
+                    texto = stringResource(R.string.despacho_aplicar_descuento),
+                    marcado = estado.aplicarDescuento,
+                    onCambio = viewModel::alCambiarAplicarDescuento
+                )
+                if (estado.aplicarDescuento) {
+                    CampoNumerico(
+                        etiqueta = stringResource(R.string.despacho_descuento),
+                        valor = estado.descuento,
+                        onCambio = viewModel::alCambiarDescuento,
+                        decimales = 2,
+                        sufijo = stringResource(R.string.sufijo_usd)
+                    )
+                    CampoTexto(
+                        etiqueta = stringResource(R.string.despacho_motivo_descuento),
+                        valor = estado.motivoDescuento,
+                        onCambio = viewModel::alCambiarMotivoDescuento,
+                        unaLinea = false
+                    )
+                }
+                estado.cotizacion?.let { c ->
+                    CampoCalculado(stringResource(R.string.despacho_total), Formatos.usd(c.valorTotalUSD.toDouble()))
+                }
+            }
+
+            BotonPrimario(
+                texto = stringResource(R.string.despacho_btn_guardar),
+                onClick = { viewModel.guardarDespacho { haptica.performHapticFeedback(HapticFeedbackType.LongPress) } },
+                icono = IconosSilmay.Despacho,
+                cargando = estado.procesando,
+                habilitado = !estado.cargando
+            )
         }
     }
 }

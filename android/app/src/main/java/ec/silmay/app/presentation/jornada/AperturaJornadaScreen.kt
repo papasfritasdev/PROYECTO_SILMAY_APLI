@@ -2,212 +2,126 @@ package ec.silmay.app.presentation.jornada
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import ec.silmay.app.R
+import ec.silmay.app.presentation.comun.Formatos
+import ec.silmay.app.ui.componentes.BotonPrimario
+import ec.silmay.app.ui.componentes.BotonSecundario
+import ec.silmay.app.ui.componentes.CampoCalculado
+import ec.silmay.app.ui.componentes.CampoNumerico
+import ec.silmay.app.ui.componentes.CampoSeleccion
+import ec.silmay.app.ui.componentes.CampoTexto
+import ec.silmay.app.ui.componentes.FilaInterruptor
+import ec.silmay.app.ui.componentes.IconosSilmay
+import ec.silmay.app.ui.componentes.IndicadorCarga
+import ec.silmay.app.ui.componentes.MensajeEstado
 import ec.silmay.app.ui.componentes.SilmayScaffold
+import ec.silmay.app.ui.componentes.TarjetaSeccion
+import ec.silmay.app.ui.componentes.TipoMensaje
+import ec.silmay.app.ui.theme.DimensionesSilmay
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Apertura de jornada (HU-04 CA1, HU-18 CA1/CA3): máquina y frente desde catálogo sin
+ * preselección; hora y horómetro los propone el sistema. Declarar otro horómetro exige
+ * motivo y deja la jornada marcada para revisión.
+ */
 @Composable
 fun AperturaJornadaScreen(
     viewModel: JornadaViewModel,
     onVolver: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val state by viewModel.uiState.collectAsState()
-
-    var expandoMaquinas by remember { mutableStateOf(false) }
-    var expandoLugares by remember { mutableStateOf(false) }
+    val estado by viewModel.uiState.collectAsState()
+    val obligatorio = stringResource(R.string.msg_24)
 
     SilmayScaffold(
         titulo = stringResource(R.string.jornada_titulo_apertura),
         onVolver = onVolver,
         modifier = modifier.fillMaxSize()
-    ) { innerPadding ->
+    ) { relleno ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(relleno)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(DimensionesSilmay.MargenPantalla),
+            verticalArrangement = Arrangement.spacedBy(DimensionesSilmay.EspacioCampos)
         ) {
-            if (state.cargando) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    CircularProgressIndicator()
-                }
+            if (estado.cargando || estado.procesando) IndicadorCarga()
+            estado.errorMensaje?.let { MensajeEstado(it.texto, TipoMensaje.ERROR) }
+
+            TarjetaSeccion {
+                CampoSeleccion(
+                    etiqueta = stringResource(R.string.jornada_maquina),
+                    opciones = estado.maquinas,
+                    seleccionado = estado.maquinaSeleccionada,
+                    textoDe = { stringResource(R.string.jornada_maquina_opcion, it.codigoInterno, it.marca, it.modelo) },
+                    onSeleccion = viewModel::alSeleccionarMaquina,
+                    error = obligatorio.takeIf { estado.camposFaltantes && estado.maquinaSeleccionada == null }
+                )
+                CampoSeleccion(
+                    etiqueta = stringResource(R.string.jornada_lugar),
+                    opciones = estado.lugares,
+                    seleccionado = estado.lugarSeleccionado,
+                    textoDe = { it.nombre },
+                    onSeleccion = viewModel::alSeleccionarLugar,
+                    error = obligatorio.takeIf { estado.camposFaltantes && estado.lugarSeleccionado == null }
+                )
             }
 
-            state.errorMensaje?.let { error ->
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = error.texto,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium
+            estado.horometroReferencia?.let { referencia ->
+                TarjetaSeccion {
+                    CampoCalculado(
+                        etiqueta = stringResource(R.string.jornada_horometro_inicial),
+                        valor = Formatos.unDecimal(referencia),
+                        unidad = stringResource(R.string.unidad_horas)
                     )
-                }
-            }
-
-            // Selector de Maquinaria
-            Text(
-                text = stringResource(R.string.jornada_maquina),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            ExposedDropdownMenuBox(
-                expanded = expandoMaquinas,
-                onExpandedChange = { expandoMaquinas = !expandoMaquinas },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = state.maquinaSeleccionada?.let { "${it.codigoInterno} - ${it.marca} ${it.modelo}" } ?: "Seleccionar máquina",
-                    onValueChange = {},
-                    readOnly = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandoMaquinas) },
-                    modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                ExposedDropdownMenu(
-                    expanded = expandoMaquinas,
-                    onDismissRequest = { expandoMaquinas = false }
-                ) {
-                    state.maquinasDisponibles.forEach { maq ->
-                        DropdownMenuItem(
-                            text = { Text("${maq.codigoInterno} - ${maq.marca} ${maq.modelo} (${maq.tipoEquipo})") },
-                            onClick = {
-                                viewModel.alSeleccionarMaquina(maq)
-                                expandoMaquinas = false
-                            }
+                    FilaInterruptor(
+                        texto = stringResource(R.string.jornada_otro_horometro),
+                        marcado = estado.declararOtroHorometro,
+                        onCambio = viewModel::alCambiarDeclararOtroHorometro
+                    )
+                    if (estado.declararOtroHorometro) {
+                        CampoNumerico(
+                            etiqueta = stringResource(R.string.jornada_horometro_tablero),
+                            valor = estado.horometroDeclarado,
+                            onCambio = viewModel::alCambiarHorometroDeclarado,
+                            decimales = 1,
+                            paso = 0.1,
+                            sufijo = stringResource(R.string.unidad_horas)
+                        )
+                        CampoTexto(
+                            etiqueta = stringResource(R.string.jornada_motivo_ajuste),
+                            valor = estado.motivoAjuste,
+                            onCambio = viewModel::alCambiarMotivoAjuste,
+                            ayuda = stringResource(R.string.jornada_motivo_ajuste_ayuda),
+                            unaLinea = false
                         )
                     }
                 }
             }
 
-            // Selector de Frente / Lugar
-            Text(
-                text = stringResource(R.string.jornada_lugar),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+            BotonPrimario(
+                texto = stringResource(R.string.jornada_btn_iniciar),
+                onClick = viewModel::iniciarJornada,
+                icono = IconosSilmay.Reanudar,
+                cargando = estado.procesando,
+                habilitado = !estado.cargando
             )
-            ExposedDropdownMenuBox(
-                expanded = expandoLugares,
-                onExpandedChange = { expandoLugares = !expandoLugares },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = state.lugarSeleccionado?.nombre ?: "Seleccionar frente de trabajo",
-                    onValueChange = {},
-                    readOnly = true,
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandoLugares) },
-                    modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                ExposedDropdownMenu(
-                    expanded = expandoLugares,
-                    onDismissRequest = { expandoLugares = false }
-                ) {
-                    state.lugaresDisponibles.forEach { lug ->
-                        DropdownMenuItem(
-                            text = { Text(lug.nombre) },
-                            onClick = {
-                                viewModel.alSeleccionarLugar(lug)
-                                expandoLugares = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            // Horómetro Inicial (con sugerencia automática HU-04 CA1)
-            Text(
-                text = stringResource(R.string.jornada_horometro_inicial),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+            BotonSecundario(
+                texto = stringResource(R.string.accion_cancelar),
+                onClick = onVolver
             )
-            OutlinedTextField(
-                value = state.horometroInicial,
-                onValueChange = viewModel::alCambiarHorometroInicial,
-                label = { Text("Lectura de horómetro actual") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Button(
-                onClick = { viewModel.iniciarJornada() },
-                enabled = !state.cargando && state.maquinaSeleccionada != null && state.lugarSeleccionado != null,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.jornada_btn_iniciar),
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-
-            OutlinedButton(
-                onClick = onVolver,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Text(
-                    text = "Cancelar",
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
         }
     }
 }

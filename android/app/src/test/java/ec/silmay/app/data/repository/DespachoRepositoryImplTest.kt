@@ -101,34 +101,25 @@ class DespachoRepositoryImplTest {
         val colDespachos: CollectionReference = mockk()
         val queryUser: Query = mockk()
         val snapshot: QuerySnapshot = mockk()
-        val doc: DocumentSnapshot = mockk()
+        val doc = instantanea(
+            "despacho-uuid-1",
+            mapOf(
+                "uuid" to "despacho-uuid-1", "materialId" to "arena-fina", "unidadMedida" to "m3",
+                "cantidad" to 8.5, "clienteId" to "constructora-1", "volquetaId" to "VOL-01",
+                "lugarId" to "frente-norte", "metodoCobro" to "efectivo", "valorUSD" to 127.50,
+                "fechaHora" to Timestamp(Date(1_700_000_000_000L)), "estadoValidacion" to "pendiente",
+                "userId" to "usr-1", "deviceId" to "dev-1", "zona" to "cantera-banos",
+                "createdAtClient" to Timestamp(Date(1_700_000_000_000L)),
+                "precioUnitarioUSD" to 15.0, "valorCatalogoUSD" to 127.5, "descuentoUSD" to 0.0,
+                "secuenciaDispositivo" to 3L,
+                "controlTiempo" to mapOf("fuente" to "servidor", "elapsedRealtimeMs" to 9L, "desfaseMs" to 0L, "sospechoso" to false)
+            )
+        )
 
         every { firestore.collection(ColeccionOperativa.DESPACHOS.valor) } returns colDespachos
         every { colDespachos.whereEqualTo("userId", "usr-1") } returns queryUser
         every { queryUser.get(Source.CACHE) } returns Tasks.forResult(snapshot)
         every { snapshot.documents } returns listOf(doc)
-        every { doc.exists() } returns true
-
-        every { doc.id } returns "despacho-uuid-1"
-        every { doc.getString("uuid") } returns "despacho-uuid-1"
-        every { doc.getString("materialId") } returns "arena-fina"
-        every { doc.getString("unidadMedida") } returns "m3"
-        every { doc.getDouble("cantidad") } returns 8.5
-        every { doc.getString("clienteId") } returns "constructora-1"
-        every { doc.getString("volquetaId") } returns "VOL-01"
-        every { doc.getString("lugarId") } returns "frente-norte"
-        every { doc.getString("metodoCobro") } returns "efectivo"
-        every { doc.getDouble("valorUSD") } returns 127.50
-        every { doc.getTimestamp("fechaHora") } returns Timestamp(Date(1_700_000_000_000L))
-        every { doc.getString("estadoValidacion") } returns "pendiente"
-        every { doc.getString("validadoPor") } returns null
-        every { doc.getTimestamp("fechaValidacion") } returns null
-        every { doc.getLong("fechaValidacion") } returns null
-        every { doc.getString("comentarioValidacion") } returns null
-        every { doc.getString("userId") } returns "usr-1"
-        every { doc.getString("deviceId") } returns "dev-1"
-        every { doc.getString("zona") } returns "cantera-banos"
-        every { doc.getTimestamp("createdAtClient") } returns Timestamp(Date(1_700_000_000_000L))
 
         val resultado = repo.listarDespachosPorUsuario("usr-1")
 
@@ -139,39 +130,35 @@ class DespachoRepositoryImplTest {
         assertEquals("despacho-uuid-1", d.uuid)
         assertEquals(8.5, d.cantidad, 0.01)
         assertEquals(EstadoValidacion.PENDIENTE, d.estadoValidacion)
+        // HU-18
+        assertEquals(15.0, d.precioUnitarioUSD, 0.0)
+        assertEquals(127.5, d.valorCatalogoUSD, 0.0)
+        assertEquals(3L, d.secuenciaDispositivo)
+        assertEquals(1_700_000_000_000L, d.controlTiempo!!.millis)
     }
 
     @Test
     fun `obtenerDespachoPorUuid retorna despacho existente`() = runTest {
         val colDespachos: CollectionReference = mockk()
         val docRef: DocumentReference = mockk()
-        val doc: DocumentSnapshot = mockk()
+        val doc = instantanea(
+            "despacho-uuid-1",
+            mapOf(
+                "uuid" to "despacho-uuid-1", "materialId" to "arena-fina", "unidadMedida" to "m3",
+                "cantidad" to 8.5, "clienteId" to "constructora-1", "volquetaId" to "VOL-01",
+                "lugarId" to "frente-norte", "metodoCobro" to "efectivo", "valorUSD" to 127.50,
+                "fechaHora" to Timestamp(Date(1_700_000_000_000L)), "estadoValidacion" to "pendiente",
+                "userId" to "usr-1", "deviceId" to "dev-1", "zona" to "cantera-banos",
+                "createdAtClient" to Timestamp(Date(1_700_000_000_000L)),
+                "precioUnitarioUSD" to 15.0, "valorCatalogoUSD" to 127.5, "descuentoUSD" to 0.0,
+                "secuenciaDispositivo" to 3L,
+                "controlTiempo" to mapOf("fuente" to "servidor", "elapsedRealtimeMs" to 9L, "desfaseMs" to 0L, "sospechoso" to false)
+            )
+        )
 
         every { firestore.collection(ColeccionOperativa.DESPACHOS.valor) } returns colDespachos
         every { colDespachos.document("despacho-uuid-1") } returns docRef
         every { docRef.get(Source.CACHE) } returns Tasks.forResult(doc)
-        every { doc.exists() } returns true
-
-        every { doc.id } returns "despacho-uuid-1"
-        every { doc.getString("uuid") } returns "despacho-uuid-1"
-        every { doc.getString("materialId") } returns "arena-fina"
-        every { doc.getString("unidadMedida") } returns "m3"
-        every { doc.getDouble("cantidad") } returns 8.5
-        every { doc.getString("clienteId") } returns "constructora-1"
-        every { doc.getString("volquetaId") } returns "VOL-01"
-        every { doc.getString("lugarId") } returns "frente-norte"
-        every { doc.getString("metodoCobro") } returns "efectivo"
-        every { doc.getDouble("valorUSD") } returns 127.50
-        every { doc.getTimestamp("fechaHora") } returns Timestamp(Date(1_700_000_000_000L))
-        every { doc.getString("estadoValidacion") } returns "pendiente"
-        every { doc.getString("validadoPor") } returns null
-        every { doc.getTimestamp("fechaValidacion") } returns null
-        every { doc.getLong("fechaValidacion") } returns null
-        every { doc.getString("comentarioValidacion") } returns null
-        every { doc.getString("userId") } returns "usr-1"
-        every { doc.getString("deviceId") } returns "dev-1"
-        every { doc.getString("zona") } returns "cantera-banos"
-        every { doc.getTimestamp("createdAtClient") } returns Timestamp(Date(1_700_000_000_000L))
 
         val resultado = repo.obtenerDespachoPorUuid("despacho-uuid-1")
 

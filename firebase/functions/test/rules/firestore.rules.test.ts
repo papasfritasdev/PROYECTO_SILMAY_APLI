@@ -80,6 +80,13 @@ function control(uuid: string, userId: string, zona: string = ZONA): DocumentDat
   };
 }
 
+const controlTiempo = { fuente: "servidor", elapsedRealtimeMs: 1000, desfaseMs: 0, sospechoso: false };
+
+/** Campos de control sistémico (HU-18). */
+function controlSistemico(): DocumentData {
+  return { secuenciaDispositivo: 7, controlTiempo };
+}
+
 function jornadaAbierta(uuid: string, userId = "op1", zona = ZONA): DocumentData {
   return {
     ...control(uuid, userId, zona),
@@ -98,7 +105,14 @@ function jornadaAbierta(uuid: string, userId = "op1", zona = ZONA): DocumentData
     tieneFallaCritica: false,
     notificadaFalla: false,
     procesada: false,
-    deducciones: []
+    deducciones: [],
+    ...controlSistemico(),
+    controlTiempoCierre: null,
+    horometroReferencia: 1250.5,
+    horometroAjustado: false,
+    motivoAjusteHorometro: null,
+    requiereRevision: false,
+    motivosRevision: []
   };
 }
 
@@ -112,7 +126,8 @@ function jornadaCerrada(uuid: string, userId = "op1", revisionCliente = 1): Docu
     horasRestadas: 1.0,
     horasEfectivas: 7.0,
     deltaHorometro: 7.5,
-    estado: "cerrada"
+    estado: "cerrada",
+    controlTiempoCierre: controlTiempo
   };
 }
 
@@ -127,6 +142,11 @@ function despacho(uuid: string, userId = "op1"): DocumentData {
     lugarId: "frente-1",
     metodoCobro: "efectivo",
     valorUSD: 180.0,
+    precioUnitarioUSD: 15.0,
+    valorCatalogoUSD: 187.5,
+    descuentoUSD: 7.5,
+    motivoDescuento: "Cliente frecuente",
+    ...controlSistemico(),
     fechaHora: ts(0),
     estadoValidacion: "pendiente",
     validadoPor: null,
@@ -401,6 +421,55 @@ describe("jornadas", () => {
     await assertSucceeds(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaCerrada(UUID_A)));
   });
 
+  it("HU-18 CA1: un horómetro ajustado exige motivo", async () => {
+    await assertFails(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), horometroAjustado: true })
+    );
+    await assertSucceeds(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
+        ...jornadaAbierta(UUID_A),
+        horometroAjustado: true,
+        motivoAjusteHorometro: "Cambio de tablero",
+        requiereRevision: true,
+        motivosRevision: ["horometro-ajustado"]
+      })
+    );
+  });
+
+  it("HU-18 CA3/CA4: secuencia y controlTiempo son obligatorios", async () => {
+    await assertFails(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), secuenciaDispositivo: 0 })
+    );
+    await assertFails(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), controlTiempo: null })
+    );
+    // Cerrada sin evidencia de la hora de salida.
+    await assertFails(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaCerrada(UUID_A), controlTiempoCierre: null })
+    );
+  });
+
+  it("HU-18: lo fijado al abrir no cambia al pausar o cerrar", async () => {
+    await sembrar(`jornadas/${UUID_A}`, { ...jornadaAbierta(UUID_A), syncedAtServer: ts(0) });
+    for (const cambio of [
+      { secuenciaDispositivo: 8 },
+      { horometroReferencia: 1300 },
+      { controlTiempo: { ...controlTiempo, sospechoso: true } }
+    ]) {
+      await assertFails(
+        setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), revisionCliente: 2, ...cambio })
+      );
+    }
+    // Una pausa (nueva deducción) sí se acepta.
+    await assertSucceeds(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
+        ...jornadaAbierta(UUID_A),
+        revisionCliente: 2,
+        deducciones: [{ id: "p1", motivo: "almuerzo", duracionHoras: 0, esFalla: false, inicio: ts(-2), fin: null }]
+      })
+    );
+  });
+
   it("al actualizar no se pueden alterar campos inmutables (maquinaId, horometroInicial)", async () => {
     await sembrar(`jornadas/${UUID_A}`, { ...jornadaAbierta(UUID_A), syncedAtServer: ts(0) });
     await assertFails(
@@ -452,6 +521,48 @@ describe("jornadas", () => {
 describe("despachos", () => {
   it("el operador registra un despacho válido en estado pendiente", async () => {
     await assertSucceeds(setDoc(doc(db("op1"), `despachos/${UUID_A}`), despacho(UUID_A)));
+  });
+
+  it("HU-18 CA5: el valor debe ser cantidad × precio de catálogo menos el descuento", async () => {
+    // Total que no cuadra con catálogo − descuento.
+    await assertFails(
+      setDoc(doc(db("op1"), `despachos/${UUID_A}`), { ...despacho(UUID_A), valorUSD: 200 })
+    );
+    // Valor de catálogo que no es cantidad × precio.
+    await assertFails(
+      setDoc(doc(db("op1"), `despachos/${UUID_A}`), { ...despacho(UUID_A), valorCatalogoUSD: 190, valorUSD: 182.5 })
+    );
+    // Descuento sin motivo.
+    await assertFails(
+      setDoc(doc(db("op1"), `despachos/${UUID_A}`), { ...despacho(UUID_A), motivoDescuento: null })
+    );
+    // Descuento que iguala el valor.
+    await assertFails(
+      setDoc(doc(db("op1"), `despachos/${UUID_A}`), {
+        ...despacho(UUID_A), descuentoUSD: 187.5, valorUSD: 0.01
+      })
+    );
+    // Sin descuento, sin motivo: válido.
+    await assertSucceeds(
+      setDoc(doc(db("op1"), `despachos/${UUID_A}`), {
+        ...despacho(UUID_A), descuentoUSD: 0, motivoDescuento: null, valorUSD: 187.5
+      })
+    );
+  });
+
+  it("HU-18: los viajes son enteros y la secuencia es obligatoria", async () => {
+    const viajes = {
+      ...despacho(UUID_A), unidadMedida: "viajes", precioUnitarioUSD: 120, descuentoUSD: 0, motivoDescuento: null
+    };
+    await assertFails(
+      setDoc(doc(db("op1"), `despachos/${UUID_A}`), { ...viajes, cantidad: 2.5, valorCatalogoUSD: 300, valorUSD: 300 })
+    );
+    await assertSucceeds(
+      setDoc(doc(db("op1"), `despachos/${UUID_A}`), { ...viajes, cantidad: 3, valorCatalogoUSD: 360, valorUSD: 360 })
+    );
+    await assertFails(
+      setDoc(doc(db("op1"), `despachos/${UUID_B}`), { ...despacho(UUID_B), secuenciaDispositivo: null })
+    );
   });
 
   it("HT-13: despachos y gastos se crean con revisionCliente == 1", async () => {
@@ -793,6 +904,31 @@ describe("catalogos y parametros", () => {
     );
   });
 
+  it("HU-18: materiales con precio por unidad y motivos con marca de falla", async () => {
+    await assertSucceeds(
+      setDoc(doc(db("admin1"), "catalogos/materiales/items/arena-fina"), {
+        id: "arena-fina", nombre: "Arena fina", activo: true, precioM3USD: 15, precioViajeUSD: 120
+      })
+    );
+    await assertFails(
+      setDoc(doc(db("admin1"), "catalogos/materiales/items/ripio"), {
+        id: "ripio", nombre: "Ripio", activo: true, precioM3USD: -1
+      })
+    );
+    await assertSucceeds(
+      setDoc(doc(db("admin1"), "catalogos/motivos/items/falla-mecanica"), {
+        id: "falla-mecanica", nombre: "Falla mecánica", activo: true, esFalla: true
+      })
+    );
+    // Los campos son propios de cada tipo de catálogo.
+    await assertFails(
+      setDoc(doc(db("admin1"), "catalogos/clientes/items/c1"), { id: "c1", nombre: "Cliente", activo: true, precioM3USD: 10 })
+    );
+    await assertFails(
+      setDoc(doc(db("admin1"), "catalogos/motivos/items/otro"), { id: "otro", nombre: "Otro", activo: true, esFalla: "si" })
+    );
+  });
+
   it("rechaza tipos de catálogo no canónicos", async () => {
     await assertFails(
       setDoc(doc(db("admin1"), "catalogos/colores/items/rojo"), { id: "rojo", nombre: "Rojo", activo: true })
@@ -822,6 +958,13 @@ describe("catalogos y parametros", () => {
     );
     await assertFails(
       setDoc(ref("op1"), { umbralProximoMantenimiento: 0.8, zonaHoraria: "America/Guayaquil" })
+    );
+    // HU-18 CA2: tolerancia opcional y positiva.
+    await assertSucceeds(
+      setDoc(ref("admin1"), { umbralProximoMantenimiento: 0.9, zonaHoraria: "America/Guayaquil", toleranciaHorometroHoras: 0.5 })
+    );
+    await assertFails(
+      setDoc(ref("admin1"), { umbralProximoMantenimiento: 0.9, zonaHoraria: "America/Guayaquil", toleranciaHorometroHoras: 0 })
     );
     await assertSucceeds(getDoc(ref("op1")));
   });

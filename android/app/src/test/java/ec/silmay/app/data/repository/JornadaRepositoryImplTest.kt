@@ -107,39 +107,33 @@ class JornadaRepositoryImplTest {
         val queryUser: Query = mockk()
         val queryEstado: Query = mockk()
         val snapshot: QuerySnapshot = mockk()
-        val doc: DocumentSnapshot = mockk()
+        val doc = instantanea(
+            "jornada-abierta-uuid",
+            mapOf(
+                "uuid" to "jornada-abierta-uuid", "maquinaId" to "EX-01", "lugarId" to "frente-1",
+                "horaInicio" to Timestamp(Date(1_700_000_000_000L)), "horaSalida" to null,
+                "horometroInicial" to 1000.0, "horasRestadas" to 0.0, "estado" to "abierta",
+                "tieneFallaCritica" to false, "notificadaFalla" to false, "procesada" to false,
+                "deducciones" to listOf(
+                    mapOf(
+                        "id" to "p1", "motivo" to "almuerzo", "duracionHoras" to 0.0, "esFalla" to false,
+                        "inicio" to Timestamp(Date(1_700_000_600_000L)), "fin" to null
+                    )
+                ),
+                "userId" to "usr-1", "deviceId" to "dev-1", "zona" to "cantera-banos",
+                "createdAtClient" to Timestamp(Date(1_700_000_000_000L)),
+                "revisionCliente" to 2L, "secuenciaDispositivo" to 5L,
+                "controlTiempo" to mapOf("fuente" to "servidor", "elapsedRealtimeMs" to 1L, "desfaseMs" to 0L, "sospechoso" to false),
+                "horometroReferencia" to 1000.0, "horometroAjustado" to false,
+                "requiereRevision" to true, "motivosRevision" to listOf("reloj-sospechoso")
+            )
+        )
 
         every { firestore.collection(ColeccionOperativa.JORNADAS.valor) } returns colJornadas
         every { colJornadas.whereEqualTo("userId", "usr-1") } returns queryUser
         every { queryUser.whereEqualTo("estado", "abierta") } returns queryEstado
         every { queryEstado.get(Source.CACHE) } returns Tasks.forResult(snapshot)
         every { snapshot.documents } returns listOf(doc)
-        every { doc.exists() } returns true
-
-        every { doc.id } returns "jornada-abierta-uuid"
-        every { doc.getString("uuid") } returns "jornada-abierta-uuid"
-        every { doc.getString("maquinaId") } returns "EX-01"
-        every { doc.getString("lugarId") } returns "frente-1"
-        every { doc.getTimestamp("horaInicio") } returns Timestamp(Date(1_700_000_000_000L))
-        every { doc.getTimestamp("horaSalida") } returns null
-        every { doc.getLong("horaSalida") } returns null
-        every { doc.getDouble("horometroInicial") } returns 1000.0
-        every { doc.getDouble("horometroFinal") } returns null
-        every { doc.getDouble("horasBrutas") } returns null
-        every { doc.getDouble("horasRestadas") } returns 0.0
-        every { doc.getDouble("horasEfectivas") } returns null
-        every { doc.getDouble("deltaHorometro") } returns null
-        every { doc.getString("observaciones") } returns null
-        every { doc.getString("estado") } returns "abierta"
-        every { doc.getBoolean("tieneFallaCritica") } returns false
-        every { doc.getBoolean("notificadaFalla") } returns false
-        every { doc.getBoolean("procesada") } returns false
-        every { doc.get("deducciones") } returns emptyList<Map<String, Any?>>()
-        every { doc.getString("userId") } returns "usr-1"
-        every { doc.getString("deviceId") } returns "dev-1"
-        every { doc.getString("zona") } returns "cantera-banos"
-        every { doc.getTimestamp("createdAtClient") } returns Timestamp(Date(1_700_000_000_000L))
-        every { doc.getLong("revisionCliente") } returns 2L
 
         val resultado = repo.obtenerJornadaAbierta("usr-1")
 
@@ -150,6 +144,11 @@ class JornadaRepositoryImplTest {
         assertEquals(EstadoJornada.ABIERTA, jornada?.estado)
         assertTrue(jornada?.estaAbierta == true)
         assertEquals(2L, jornada?.revisionCliente)
+        // HU-18: la pausa en curso y los controles se leen del documento
+        assertEquals(1_700_000_600_000L, jornada?.pausaEnCurso?.inicioMillis)
+        assertEquals(5L, jornada?.secuenciaDispositivo)
+        assertEquals(1_700_000_000_000L, jornada?.controlTiempo?.millis)
+        assertEquals(listOf("reloj-sospechoso"), jornada?.motivosRevision)
     }
 
     @Test
@@ -187,5 +186,59 @@ class JornadaRepositoryImplTest {
 
         assertTrue(resultado is AppResult.Success)
         assertEquals(1650.5, (resultado as AppResult.Success).data!!, 0.01)
+    }
+
+    // ---------------------------------------------------------------- HU-18
+
+    @Test
+    fun `el documento incluye los controles del sistema y el inicio y fin de las pausas`() {
+        val conControles = jornadaPrueba.copy(
+            secuenciaDispositivo = 12,
+            horometroReferencia = 1000.0,
+            horometroAjustado = true,
+            motivoAjusteHorometro = "Cambio de tablero",
+            requiereRevision = true,
+            motivosRevision = listOf("horometro-ajustado"),
+            controlTiempo = ec.silmay.app.domain.tiempo.MarcaTiempo(
+                1_700_000_000_000L, 5L, ec.silmay.app.domain.tiempo.FuenteTiempo.SERVIDOR, 0L, false
+            ),
+            deducciones = listOf(
+                Deduccion("d1", "almuerzo", 1.0, inicioMillis = 1_700_010_000_000L, finMillis = 1_700_013_600_000L)
+            )
+        )
+        val doc = JornadaRepositoryImpl.aDocumento(conControles)
+        assertEquals(12L, doc["secuenciaDispositivo"])
+        assertEquals(true, doc["horometroAjustado"])
+        assertEquals("Cambio de tablero", doc["motivoAjusteHorometro"])
+        assertEquals(listOf("horometro-ajustado"), doc["motivosRevision"])
+        assertEquals("servidor", (doc["controlTiempo"] as Map<*, *>)["fuente"])
+        assertEquals(null, doc["controlTiempoCierre"])
+        val pausa = (doc["deducciones"] as List<*>).single() as Map<*, *>
+        assertEquals(Timestamp(Date(1_700_010_000_000L)), pausa["inicio"])
+        assertEquals(Timestamp(Date(1_700_013_600_000L)), pausa["fin"])
+    }
+
+    @Test
+    fun `ultimo horometro final local es el maximo de los cierres de esa maquina (solo cache)`() = runTest {
+        val col: CollectionReference = mockk()
+        val q1: Query = mockk()
+        val q2: Query = mockk()
+        val q3: Query = mockk()
+        val snapshot: QuerySnapshot = mockk()
+        every { firestore.collection(ColeccionOperativa.JORNADAS.valor) } returns col
+        every { col.whereEqualTo("userId", "usr-1") } returns q1
+        every { q1.whereEqualTo("maquinaId", "EX-01") } returns q2
+        every { q2.whereEqualTo("estado", "cerrada") } returns q3
+        every { q3.get(Source.CACHE) } returns Tasks.forResult(snapshot)
+        every { snapshot.documents } returns listOf(
+            instantanea("a", mapOf("horometroFinal" to 1007.5)),
+            instantanea("b", mapOf("horometroFinal" to 1015.0)),
+            instantanea("c", mapOf("horometroFinal" to null))
+        )
+
+        val resultado = repo.obtenerUltimoHorometroFinalLocal("usr-1", "EX-01")
+
+        assertEquals(1015.0, (resultado as AppResult.Success).data!!, 0.0)
+        io.mockk.verify(exactly = 0) { q3.get(Source.SERVER) }
     }
 }

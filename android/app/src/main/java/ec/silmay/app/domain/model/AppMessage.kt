@@ -2,7 +2,7 @@ package ec.silmay.app.domain.model
 
 /**
  * Catálogo Oficial de Mensajes del Sistema SILMAY (UI y Validaciones).
- * Correspondencia exacta con docs/messages-catalog.md (MSG-01 a MSG-18).
+ * Correspondencia exacta con docs/messages-catalog.md (MSG-01 a MSG-26).
  * Puro Kotlin (Cero dependencias de Android SDK / UI).
  */
 enum class AppMessage(val codigo: String, val texto: String) {
@@ -23,7 +23,15 @@ enum class AppMessage(val codigo: String, val texto: String) {
     MSG_15("MSG-15", "Registre un comentario para marcar el registro como Observado."),
     MSG_16("MSG-16", "Ya existe un registro con ese valor en el catálogo."),
     MSG_17("MSG-17", "Ya existe un usuario registrado con ese correo o cédula."),
-    MSG_18("MSG-18", "No se pudo completar la operación. Intente nuevamente.");
+    MSG_18("MSG-18", "No se pudo completar la operación. Intente nuevamente."),
+    MSG_19("MSG-19", "La jornada debe durar al menos 6 minutos para poder cerrarse."),
+    MSG_20("MSG-20", "Indique el motivo por el que el horómetro difiere del último registrado para esta máquina."),
+    MSG_21("MSG-21", "El material seleccionado no tiene precio registrado en el catálogo. Contacte con la administración."),
+    MSG_22("MSG-22", "Indique el motivo del descuento aplicado."),
+    MSG_23("MSG-23", "El descuento no puede ser negativo ni igualar o superar el valor del despacho."),
+    MSG_24("MSG-24", "Complete todos los campos obligatorios para continuar."),
+    MSG_25("MSG-25", "Ya hay una pausa en curso. Reanude el trabajo antes de registrar otra."),
+    MSG_26("MSG-26", "La cantidad en viajes debe ser un número entero.");
 
     companion object {
         fun desdeCodigo(codigo: String): AppMessage? =

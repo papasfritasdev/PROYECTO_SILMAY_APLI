@@ -3,6 +3,7 @@ package ec.silmay.app.domain.repository
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.ItemCatalogo
 import ec.silmay.app.domain.model.Maquinaria
+import ec.silmay.app.domain.model.ParametrosSistema
 import ec.silmay.app.domain.model.TipoCatalogo
 
 /**
@@ -26,4 +27,14 @@ interface CatalogoRepository {
      * Obtiene una unidad de maquinaria por su código interno único (Document ID en Firestore).
      */
     suspend fun obtenerMaquinariaPorCodigo(codigoInterno: String): AppResult<Maquinaria?>
+
+    /** Parámetros globales (`parametros/sistema`); valores por defecto si no hay datos. */
+    suspend fun obtenerParametros(): ParametrosSistema
+
+    /**
+     * Descarga del servidor todos los catálogos, la maquinaria y los parámetros para dejar
+     * la caché al día (HU-07 CA2/CA4). Se llama tras el login y al recuperar la red.
+     * @return `true` si se completó; `false` sin red o ante error (se reintenta luego).
+     */
+    suspend fun actualizarDesdeServidor(): Boolean
 }
