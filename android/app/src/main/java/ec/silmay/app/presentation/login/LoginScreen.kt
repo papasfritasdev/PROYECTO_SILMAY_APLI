@@ -1,27 +1,22 @@
 package ec.silmay.app.presentation.login
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,18 +25,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import ec.silmay.app.R
 import ec.silmay.app.domain.model.UsuarioSesion
+import ec.silmay.app.ui.componentes.BotonPrimario
+import ec.silmay.app.ui.componentes.CampoTexto
+import ec.silmay.app.ui.componentes.LogoSilmay
+import ec.silmay.app.ui.componentes.MensajeEstado
+import ec.silmay.app.ui.componentes.TarjetaSeccion
+import ec.silmay.app.ui.componentes.TipoMensaje
+import ec.silmay.app.ui.theme.DimensionesSilmay
+import ec.silmay.app.ui.theme.PaletaSilmay
 
 /**
- * Pantalla de inicio de sesión con Jetpack Compose y Material 3 (HU-01a).
- * Muestra los textos de validación normalizados del catálogo MSG-01, MSG-02, MSG-03, MSG-13.
+ * Inicio de sesión (HU-01a) con el sistema de diseño SILMAY: banda basalto con el
+ * logotipo, formulario en tarjeta y mensajes del catálogo MSG-01, MSG-02, MSG-03, MSG-13.
  */
 @Composable
 fun LoginScreen(
@@ -53,133 +56,75 @@ fun LoginScreen(
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(uiState.sesionActiva) {
-        uiState.sesionActiva?.let { sesion ->
-            onLoginSuccess(sesion)
-        }
+        uiState.sesionActiva?.let { sesion -> onLoginSuccess(sesion) }
     }
 
-    Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
-        Box(
+    val ingresar = {
+        focusManager.clearFocus()
+        if (uiState.puedeIniciarSesion) viewModel.iniciarSesion()
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+    ) {
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .background(PaletaSilmay.Basalto900)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = DimensionesSilmay.MargenPantalla, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // Encabezado Corporativo SILMAY
+            LogoSilmay(colorTexto = PaletaSilmay.Blanco, tamanoMarca = 36.dp)
+            Text(
+                text = stringResource(R.string.login_subtitulo),
+                style = MaterialTheme.typography.bodyMedium,
+                color = PaletaSilmay.Piedra300
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(DimensionesSilmay.MargenPantalla),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            TarjetaSeccion(modifier = Modifier.widthIn(max = 480.dp)) {
                 Text(
-                    text = "SILMAY",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp
-                    ),
-                    color = MaterialTheme.colorScheme.primary
+                    text = stringResource(R.string.login_titulo),
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() }
                 )
-                Text(
-                    text = "Operaciones de Cantera y Maquinaria",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                CampoTexto(
+                    etiqueta = stringResource(R.string.login_correo),
+                    valor = uiState.email,
+                    onCambio = viewModel::onEmailChanged,
+                    habilitado = !uiState.isLoading,
+                    opcionesTeclado = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next)
                 )
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                // Campo Correo Electrónico
-                OutlinedTextField(
-                    value = uiState.email,
-                    onValueChange = { viewModel.onEmailChanged(it) },
-                    label = { Text("Correo electrónico") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    enabled = !uiState.isLoading
+                CampoTexto(
+                    etiqueta = stringResource(R.string.login_contrasena),
+                    valor = uiState.contrasena,
+                    onCambio = viewModel::onContrasenaChanged,
+                    habilitado = !uiState.isLoading,
+                    esContrasena = true,
+                    opcionesTeclado = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    accionesTeclado = KeyboardActions(onDone = { ingresar() })
                 )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Campo Contraseña
-                OutlinedTextField(
-                    value = uiState.contrasena,
-                    onValueChange = { viewModel.onContrasenaChanged(it) },
-                    label = { Text("Contraseña") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            focusManager.clearFocus()
-                            if (uiState.puedeIniciarSesion) {
-                                viewModel.iniciarSesion()
-                            }
-                        }
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    enabled = !uiState.isLoading
-                )
-
-                // Mensaje de Error Normalizado (MSG-01, MSG-02, MSG-03, MSG-13)
                 uiState.mensajeError?.let { error ->
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        ),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = error.texto,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp)
-                        )
-                    }
+                    MensajeEstado(texto = error.texto, tipo = TipoMensaje.ERROR)
                 }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Botón Iniciar Sesión
-                Button(
-                    onClick = {
-                        focusManager.clearFocus()
-                        viewModel.iniciarSesion()
-                    },
-                    enabled = uiState.puedeIniciarSesion,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    if (uiState.isLoading) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text(
-                            text = "Iniciar Sesión",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-                }
+                BotonPrimario(
+                    texto = stringResource(R.string.login_boton),
+                    onClick = ingresar,
+                    habilitado = uiState.puedeIniciarSesion,
+                    cargando = uiState.isLoading
+                )
             }
         }
     }

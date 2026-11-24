@@ -1,41 +1,47 @@
 package ec.silmay.app.presentation.menu
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ec.silmay.app.R
 import ec.silmay.app.domain.model.Rol
 import ec.silmay.app.domain.model.UsuarioSesion
+import ec.silmay.app.ui.componentes.BotonSecundario
+import ec.silmay.app.ui.componentes.DialogoAviso
+import ec.silmay.app.ui.componentes.IconosSilmay
+import ec.silmay.app.ui.componentes.SilmayScaffold
+import ec.silmay.app.ui.componentes.TarjetaModulo
+import ec.silmay.app.ui.theme.DimensionesSilmay
+import ec.silmay.app.ui.theme.PaletaSilmay
 
-/** Módulos operativos visibles según el rol de campo (architecture.md §2: M1, M2, M3). */
-internal fun modulosPorRol(rol: Rol): List<Int> = buildList {
-    add(R.string.menu_modulo_jornada)
-    add(R.string.menu_modulo_despachos)
-    add(R.string.menu_modulo_gastos)
-    if (rol == Rol.SUPERVISOR) add(R.string.menu_modulo_registros_zona)
-}
+/** Módulo operativo del menú móvil (architecture.md §2: M1, M2, M3). */
+data class ModuloMenu(
+    @param:StringRes val titulo: Int,
+    @param:StringRes val detalle: Int,
+    @param:DrawableRes val icono: Int
+)
+
+/**
+ * Módulos habilitados según el rol de campo. Los que aún no están implementados no se
+ * muestran (guía §6); cada fase del Sprint 4 agrega el suyo.
+ */
+internal fun modulosPorRol(@Suppress("UNUSED_PARAMETER") rol: Rol): List<ModuloMenu> = listOf(
+    ModuloMenu(R.string.menu_modulo_jornada, R.string.menu_detalle_jornada, IconosSilmay.Maquinaria),
+    ModuloMenu(R.string.menu_modulo_despachos, R.string.menu_detalle_despachos, IconosSilmay.Despacho)
+)
 
 @StringRes
 private fun tituloPorRol(rol: Rol): Int = when (rol) {
@@ -44,8 +50,8 @@ private fun tituloPorRol(rol: Rol): Int = when (rol) {
 }
 
 /**
- * Menú principal por rol tras el inicio de sesión (HU-01a CA1).
- * Los módulos se habilitarán en el Sprint 3 (HU-03, HU-04) y Sprint 4 (HU-06).
+ * Menú principal por rol tras el inicio de sesión (HU-01a CA1). El estado de
+ * sincronización se muestra en la barra común de [SilmayScaffold].
  */
 @Composable
 fun MenuPrincipalScreen(
@@ -54,132 +60,49 @@ fun MenuPrincipalScreen(
     modifier: Modifier = Modifier,
     alertaPendientes: Int? = null,
     onDescartarAlertaPendientes: () -> Unit = {},
-    onModuloClick: (Int) -> Unit = {},
-    esOnline: Boolean = true,
-    pendientesSync: Int = 0,
-    onForzarSincronizacion: () -> Unit = {}
+    onModuloClick: (Int) -> Unit = {}
 ) {
     if (alertaPendientes != null) {
-        AlertDialog(
-            onDismissRequest = onDescartarAlertaPendientes,
-            title = {
-                Text(text = stringResource(R.string.alerta_pendientes_titulo))
-            },
-            text = {
-                Text(text = stringResource(R.string.alerta_pendientes_mensaje, alertaPendientes))
-            },
-            confirmButton = {
-                TextButton(onClick = onDescartarAlertaPendientes) {
-                    Text(text = stringResource(R.string.alerta_pendientes_boton))
-                }
-            }
+        DialogoAviso(
+            titulo = stringResource(R.string.alerta_pendientes_titulo),
+            mensaje = stringResource(R.string.alerta_pendientes_mensaje, alertaPendientes),
+            textoAceptar = stringResource(R.string.alerta_pendientes_boton),
+            onAceptar = onDescartarAlertaPendientes
         )
     }
 
-    Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
+    SilmayScaffold(titulo = stringResource(tituloPorRol(sesion.rol)), modifier = modifier.fillMaxSize()) { relleno ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(24.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(relleno)
+                .verticalScroll(rememberScrollState())
+                .padding(DimensionesSilmay.MargenPantalla),
+            verticalArrangement = Arrangement.spacedBy(DimensionesSilmay.EspacioCampos)
         ) {
-            Text(
-                text = stringResource(tituloPorRol(sesion.rol)),
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(text = sesion.nombres, style = MaterialTheme.typography.titleMedium)
+            Text(sesion.nombres, style = MaterialTheme.typography.headlineSmall, color = PaletaSilmay.Basalto900)
             Text(
                 text = stringResource(R.string.menu_zona, sesion.zonaAsignada),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = PaletaSilmay.Pizarra600
             )
-
-            // Indicadores reactivos de conectividad y sincronización (HU-08 CA1)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (esOnline) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.errorContainer
-                    )
-                ) {
-                    Text(
-                        text = if (esOnline) stringResource(R.string.sync_estado_online)
-                        else stringResource(R.string.sync_estado_offline),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (esOnline) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-
-                Card(
-                    onClick = onForzarSincronizacion,
-                    enabled = esOnline && pendientesSync > 0,
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (pendientesSync == 0) MaterialTheme.colorScheme.secondaryContainer
-                        else MaterialTheme.colorScheme.tertiaryContainer
-                    )
-                ) {
-                    Text(
-                        text = if (pendientesSync == 0) stringResource(R.string.sync_todo_sincronizado)
-                        else stringResource(R.string.sync_pendientes_formato, pendientesSync),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (pendientesSync == 0) MaterialTheme.colorScheme.onSecondaryContainer
-                        else MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
 
             modulosPorRol(sesion.rol).forEach { modulo ->
-                val esHabilitado = modulo == R.string.menu_modulo_jornada || modulo == R.string.menu_modulo_despachos
-                Card(
-                    onClick = { if (esHabilitado) onModuloClick(modulo) },
-                    enabled = esHabilitado,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (esHabilitado) MaterialTheme.colorScheme.surfaceVariant
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = stringResource(modulo),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (esHabilitado) FontWeight.Bold else FontWeight.Normal
-                        )
-                        Text(
-                            text = if (esHabilitado) "Toca para ingresar al módulo"
-                            else stringResource(R.string.menu_modulo_proximamente),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                TarjetaModulo(
+                    titulo = stringResource(modulo.titulo),
+                    detalle = stringResource(modulo.detalle),
+                    icono = modulo.icono,
+                    onClick = { onModuloClick(modulo.titulo) }
+                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            OutlinedButton(
+            Spacer(Modifier.height(DimensionesSilmay.EspacioSeccion))
+            BotonSecundario(
+                texto = stringResource(R.string.menu_cerrar_sesion),
                 onClick = onCerrarSesion,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = stringResource(R.string.menu_cerrar_sesion))
-            }
+                icono = IconosSilmay.CerrarSesion
+            )
         }
     }
 }

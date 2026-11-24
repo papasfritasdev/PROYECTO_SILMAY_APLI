@@ -1,5 +1,6 @@
 package ec.silmay.app.domain.repository
 
+import ec.silmay.app.domain.model.EstadoSincronizacion
 import ec.silmay.app.domain.model.RegistroRechazado
 import kotlinx.coroutines.flow.Flow
 
@@ -31,4 +32,10 @@ interface SincronizacionRepository {
      * para mostrarlos con estado "Rechazado" (HU-08 CA3).
      */
     fun observarRechazados(userId: String): Flow<List<RegistroRechazado>>
+
+    /** Resumen reactivo (pendientes, rechazados, último envío) para la barra de estado. */
+    fun observarEstado(userId: String): Flow<EstadoSincronizacion>
+
+    /** Pide sincronizar ya: envío en segundo plano y verificación de lo pendiente (HU-08 CA1). */
+    fun solicitarSincronizacion()
 }

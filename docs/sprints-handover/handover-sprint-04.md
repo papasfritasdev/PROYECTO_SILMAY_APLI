@@ -1,12 +1,12 @@
 # Informe de Relevo Técnico — Sprint 4: Control sistémico, rendición de cuentas y sincronización en segundo plano
 
-> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fase 1 de 9 completada.**
+> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–2 de 9 completadas.**
 
 - **Período:** 11/12/2026 – 24/12/2026 (trabajo iniciado el 24/11/2026)
 - **Desarrollador responsable:** Alejandro (`AlejandroR9AlphaCore`) con Claude Code; revisión y merge: Bryan (`papasfritasdev`)
 - **Asistente IA utilizado:** Claude Code (Opus 5.5)
 - **Puntos:** 42 comprometidos (sobre una capacidad de ~25, aceptado por el usuario). Fuente: `docs/sprints-handover/revision-sprint-03.md` §10.
-- **Puntos completados:** 5 / 42
+- **Puntos completados:** 5 / 42 (HU-20 suma 8 al cerrar la Fase 8)
 
 ---
 
@@ -15,7 +15,7 @@
 | Fase | ID | Título | Pts | Estado | Rama |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | HT-13 | Sincronización en segundo plano + detección de updates rechazados | 5 | ✅ Completada | `feature/sp4-sync-segundo-plano` |
-| 2 | HU-20a | Sistema de diseño móvil | — | Pendiente | `feature/sp4-sistema-diseno` |
+| 2 | HU-20a | Sistema de diseño móvil | — | ✅ Completada | `feature/sp4-sistema-diseno` |
 | 3 | HT-09 (parcial) | `procesarJornada`: recálculo y horómetro | 3 | Pendiente | `feature/sp4-procesar-jornada` |
 | 4 | HU-18 | Control sistémico de la captura | 13 | Pendiente | `feature/sp4-control-sistemico` |
 | 5 | HU-06 | Gastos diarios | 3 | Pendiente | `feature/sp4-gastos` |
@@ -59,6 +59,43 @@
 - **Backend:** `firebase/firestore.rules`: `revisionCliente` obligatorio (`== 1` al crear jornadas, despachos y gastos; `== existente + 1` en updates de jornada; documentos previos sin el campo equivalen a 1).
 - **Docs:** `firebase-schema.md` §1, `sync-protocol.md` §3.6–3.7 y ADR-0004 en `architecture.md`.
 
+### Fase 2: HU-20a (sistema de diseño móvil, guía aprobada)
+- **Tema** (`ui/theme/`):
+  - `Color.kt`: paleta "Roca, acero y señalización" y colores de estado.
+  - `Theme.kt`: esquema "Exterior" sin color dinámico ni modo oscuro del sistema.
+  - `Type.kt`: Barlow Semi Condensed + Inter variable, con estilos de cifras tabulares.
+  - `Dimensiones.kt`: 56/48 dp.
+  - `Contraste.kt`: razón WCAG, verificada en pruebas.
+- **Recursos:**
+  - `res/font/`: Barlow Semi Condensed Medium/SemiBold/Bold e Inter variable (OFL).
+  - `res/drawable/ic_ms_*`: 34 iconos Material Symbols Rounded, con contorno y relleno (Apache 2.0).
+  - Licencias en `assets/licencias/`.
+  - Ícono de la app con la marca provisional (talud ámbar sobre basalto).
+  - Fondo de ventana arena.
+- **Componentes** (`ui/componentes/`):
+  - `BotonPrimario` (ámbar, 56 dp), `BotonSecundario`, `BotonPeligro`, `BotonTexto`.
+  - `CampoTexto` (con modo contraseña) y `CampoNumerico` (−/+ de 56 dp; acepta coma o punto y guarda punto).
+  - `CampoCalculado` (candado + "Calculado por el sistema").
+  - `CampoSeleccion` (sin preselección: "Seleccione…").
+  - `EtiquetaEstado` (Pendiente/Sincronizado/Rechazado/Observado), `MensajeEstado`, `EstadoVacio`, `IndicadorCarga`.
+  - `TarjetaModulo`, `TarjetaSeccion`, `DialogoConfirmacion`, `DialogoAviso`.
+  - `BarraSincronizacion`, `SilmayScaffold` (barra superior basalto + barra de sincronización), `LogoSilmay`/`MarcaTalud` e `IconosSilmay`.
+- **Presentación:**
+  - `presentation/comun/Formatos.kt`: hora America/Guayaquil, `1 234,5` y `USD 1 250,00`, normalización de entrada decimal.
+  - `presentation/sincronizacion/ResumenSincronizacion.kt`: tono de la barra y `LocalBarraSincronizacion`, provisto por `SilmayNavHost`.
+- **Pantallas:**
+  - Login rediseñado.
+  - Menú con tarjetas de módulo (se ocultan los módulos no implementados).
+  - Apertura, Cierre y Despacho usan `SilmayScaffold`. Su contenido se rediseña en las Fases 4 y 8.
+- **Sincronización** (dominio y datos):
+  - `EstadoSincronizacion` (pendientes, rechazados, último envío).
+  - `SincronizacionRepository.observarEstado` y `solicitarSincronizacion`.
+  - La bitácora guarda la hora del último envío confirmado.
+- **Deuda resuelta al pasar:**
+  - `SesionViewModel` ya no depende de `ConciliadorSincronizacion` (capa de datos).
+  - Se eliminó el doble `collect` de pendientes: un único `flatMapLatest` por usuario.
+- **Pruebas:** Espresso 3.7.0 y `androidx.test.ext:junit` 1.3.0. La versión anterior falla en el AVD con Android 17 (`InputManager.getInstance`).
+
 ---
 
 ## 3. Contratos de datos y esquema Firestore
@@ -95,6 +132,24 @@
 - **La lista de Rechazados crece sin límite.** La purga se definirá con la pantalla "Mis registros" (Fase 8).
 - **Cuenta desactivada:** sus lecturas son denegadas y hoy se interpretan como rechazos (comportamiento heredado). Se resuelve en HU-17 (Fase 7), con la política de bajas.
 
+### Fase 2 (24/11/2026)
+
+| Verificación | Resultado |
+| :--- | :--- |
+| Android unit | **172/172** (154 + 18 nuevas: contraste WCAG de todos los pares de uso, formatos, tono de la barra, paso −/+, estado de sincronización por usuario, último envío) |
+| Cobertura del dominio (JaCoCo) | **97,2 %** de líneas |
+| Instrumentadas en el AVD | **14/14**: 9 de componentes (alturas ≥ 56/48 dp, textos de la barra en sus 4 tonos, −/+ y coma decimal, campo calculado sin `SetText`, selector sin preselección, contraseña, barra solo con sesión), 4 de sincronización y 1 de ejemplo |
+| Auditoría visual en el AVD | Capturas del login, del menú (login real contra el emulador) y de Despacho en modo avión ("Sin señal · sin pendientes") |
+
+**Hallazgos de la auditoría corregidos antes del commit:**
+1. El `IconButton` de Material 3 mide 40 dp; el área táctil se amplía a 48 de forma invisible. Se fijó en 48 dp en "Volver" y "Mostrar contraseña", que es lo que exige la guía.
+2. `DecimalFormat` con `double` redondeaba 12,345 a 12,34. Ahora usa `BigDecimal.valueOf`.
+
+**Pendiente para fases siguientes:**
+- Rediseño interno de Apertura, Cierre y Despacho (Fases 4 y 8).
+- `alerta_pendientes_mensaje` y `despacho_error_campos` pasan al catálogo MSG (D-8).
+- Se pueden borrar los `mipmap-*dpi/*.webp` heredados, que no se usan con minSdk 26.
+
 ---
 
 ## 5. Puntos de integración y advertencias
@@ -102,6 +157,8 @@
 - Toda escritura nueva del móvil debe pasar `MetadatosControl.revisionCliente`: 1 para altas, revisión actual + 1 para updates. Si no, las reglas la rechazan.
 - Las pruebas de reglas usan `control()` con `revisionCliente: 1`. Los updates de jornada en las pruebas deben usar la revisión 2.
 - Las pruebas instrumentadas que construyan `FirestoreRegistroOperativoRepository` deben pasar un `ProgramadorSincronizacion` falso, para no encolar WorkManager.
+- Las pantallas nuevas deben usar `SilmayScaffold` (trae la barra de sincronización) y los componentes de `ui/componentes`. Sin colores ni tamaños sueltos; los textos van en `strings.xml`.
+- Los campos numéricos guardan siempre punto decimal: los ViewModels pueden seguir usando `toDoubleOrNull()`.
 
 ---
 

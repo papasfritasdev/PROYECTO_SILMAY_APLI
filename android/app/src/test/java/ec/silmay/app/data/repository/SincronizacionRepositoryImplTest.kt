@@ -1,9 +1,14 @@
 package ec.silmay.app.data.repository
 
 import ec.silmay.app.data.sync.BitacoraPendientes
+import ec.silmay.app.data.sync.ConciliadorSincronizacion
 import ec.silmay.app.data.sync.PendienteSync
+import ec.silmay.app.data.sync.ProgramadorSincronizacion
+import ec.silmay.app.domain.model.EstadoSincronizacion
+import ec.silmay.app.domain.model.RegistroRechazado
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -16,13 +21,19 @@ import org.junit.Test
 class SincronizacionRepositoryImplTest {
 
     private val bitacora: BitacoraPendientes = mockk()
+    private val conciliador: ConciliadorSincronizacion = mockk(relaxed = true)
+    private val programador: ProgramadorSincronizacion = mockk(relaxed = true)
     private val flow = MutableStateFlow<List<PendienteSync>>(emptyList())
+    private val rechazados = MutableStateFlow<List<RegistroRechazado>>(emptyList())
+    private val ultima = MutableStateFlow<Long?>(null)
     private lateinit var repo: SincronizacionRepositoryImpl
 
     @Before
     fun setUp() {
         every { bitacora.observar() } returns flow
-        repo = SincronizacionRepositoryImpl(bitacora)
+        every { bitacora.observarRechazados() } returns rechazados
+        every { bitacora.observarUltimaSincronizacion() } returns ultima
+        repo = SincronizacionRepositoryImpl(bitacora, conciliador, programador)
     }
 
     @Test
@@ -53,10 +64,32 @@ class SincronizacionRepositoryImplTest {
 
     @Test
     fun `HU-08 CA3 observarRechazados filtra por usuario`() = runTest {
-        val propio = ec.silmay.app.domain.model.RegistroRechazado("usr-1", "jornadas", "uuid-1", 2, true, 10L)
+        val propio = RegistroRechazado("usr-1", "jornadas", "uuid-1", 2, true, 10L)
         val ajeno = propio.copy(userId = "usr-2")
-        every { bitacora.observarRechazados() } returns MutableStateFlow(listOf(propio, ajeno))
+        rechazados.value = listOf(propio, ajeno)
 
         assertEquals(listOf(propio), repo.observarRechazados("usr-1").first())
+    }
+
+    @Test
+    fun `observarEstado combina pendientes, rechazados y ultimo envio del usuario`() = runTest {
+        flow.value = listOf(
+            PendienteSync("usr-1", "jornadas", "uuid-1"),
+            PendienteSync("usr-1", "jornadas", "uuid-1", 2),
+            PendienteSync("usr-2", "gastos", "uuid-9")
+        )
+        rechazados.value = listOf(RegistroRechazado("usr-1", "gastos", "uuid-3", 1, false, 10L))
+        ultima.value = 1_000L
+
+        assertEquals(EstadoSincronizacion(2, 1, 1_000L), repo.observarEstado("usr-1").first())
+        assertEquals(EstadoSincronizacion(1, 0, 1_000L), repo.observarEstado("usr-2").first())
+    }
+
+    @Test
+    fun `solicitarSincronizacion concilia en primer plano y programa el worker`() {
+        repo.solicitarSincronizacion()
+
+        verify(exactly = 1) { conciliador.solicitar() }
+        verify(exactly = 1) { programador.programarInmediata() }
     }
 }

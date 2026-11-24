@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -32,10 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ec.silmay.app.R
+import ec.silmay.app.ui.componentes.SilmayScaffold
 import ec.silmay.app.domain.model.Deduccion
 import ec.silmay.app.domain.model.SeveridadFalla
 import java.text.SimpleDateFormat
@@ -79,20 +77,9 @@ fun CierreJornadaScreen(
 
     val formatoHora = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(R.string.jornada_titulo_cierre)) },
-                navigationIcon = {
-                    IconButton(onClick = onVolver) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.jornada_volver)
-                        )
-                    }
-                }
-            )
-        },
+    SilmayScaffold(
+        titulo = stringResource(R.string.jornada_titulo_cierre),
+        onVolver = onVolver,
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
         Column(

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,6 +26,8 @@ import ec.silmay.app.presentation.login.LoginViewModel
 import ec.silmay.app.presentation.menu.MenuPrincipalScreen
 import ec.silmay.app.presentation.sesion.SesionUiState
 import ec.silmay.app.presentation.sesion.SesionViewModel
+import ec.silmay.app.presentation.sincronizacion.DatosBarraSincronizacion
+import ec.silmay.app.presentation.sincronizacion.LocalBarraSincronizacion
 
 object Rutas {
     const val LOGIN = "login"
@@ -63,6 +66,27 @@ fun SilmayNavHost(
         }
     }
 
+    // Barra de sincronización común a todas las pantallas de la sesión (HU-08, HU-20).
+    val esOnline by sesionViewModel.esOnline.collectAsState()
+    val estadoSync by sesionViewModel.estadoSincronizacion.collectAsState()
+    val datosBarra = if (estado is SesionUiState.Autenticada) {
+        DatosBarraSincronizacion(esOnline, estadoSync, sesionViewModel::forzarSincronizacion)
+    } else {
+        null
+    }
+
+    CompositionLocalProvider(LocalBarraSincronizacion provides datosBarra) {
+        GrafoSilmay(navController, rutaInicial, estado, sesionViewModel)
+    }
+}
+
+@Composable
+private fun GrafoSilmay(
+    navController: NavHostController,
+    rutaInicial: String,
+    estado: SesionUiState,
+    sesionViewModel: SesionViewModel
+) {
     NavHost(navController = navController, startDestination = rutaInicial) {
         composable(Rutas.LOGIN) {
             val loginViewModel: LoginViewModel = hiltViewModel()
@@ -74,8 +98,6 @@ fun SilmayNavHost(
         composable(Rutas.MENU) {
             val sesion = (estado as? SesionUiState.Autenticada)?.sesion
             val alertaPendientes by sesionViewModel.alertaPendientes.collectAsState()
-            val esOnline by sesionViewModel.esOnline.collectAsState()
-            val pendientesSync by sesionViewModel.pendientesSync.collectAsState()
             if (sesion != null) {
                 MenuPrincipalScreen(
                     sesion = sesion,
@@ -87,10 +109,7 @@ fun SilmayNavHost(
                             R.string.menu_modulo_jornada -> navController.navigate(Rutas.JORNADA)
                             R.string.menu_modulo_despachos -> navController.navigate(Rutas.DESPACHO)
                         }
-                    },
-                    esOnline = esOnline,
-                    pendientesSync = pendientesSync,
-                    onForzarSincronizacion = sesionViewModel::forzarSincronizacion
+                    }
                 )
             }
         }

@@ -3,17 +3,22 @@ package ec.silmay.app.presentation.sesion
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import ec.silmay.app.data.sync.ConciliadorSincronizacion
+import ec.silmay.app.domain.model.EstadoSincronizacion
 import ec.silmay.app.domain.model.UsuarioSesion
 import ec.silmay.app.domain.repository.NetworkMonitor
 import ec.silmay.app.domain.repository.SincronizacionRepository
 import ec.silmay.app.domain.usecase.CerrarSesionResultado
 import ec.silmay.app.domain.usecase.CerrarSesionUseCase
 import ec.silmay.app.domain.usecase.ObtenerSesionActualUseCase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -30,13 +35,13 @@ sealed interface SesionUiState {
  * Al arrancar recupera la sesión persistida en disco para que la app sea operable
  * sin conexión tras el primer inicio de sesión (sync-protocol §5).
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SesionViewModel @Inject constructor(
     private val obtenerSesionActual: ObtenerSesionActualUseCase,
     private val cerrarSesionUseCase: CerrarSesionUseCase,
     private val networkMonitor: NetworkMonitor,
-    private val sincronizacionRepository: SincronizacionRepository,
-    private val conciliador: ConciliadorSincronizacion
+    private val sincronizacionRepository: SincronizacionRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<SesionUiState>(SesionUiState.Verificando)
@@ -48,8 +53,18 @@ class SesionViewModel @Inject constructor(
     val esOnline: StateFlow<Boolean> = networkMonitor.esOnline
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), networkMonitor.estaConectado())
 
-    private val _pendientesSync = MutableStateFlow(0)
-    val pendientesSync: StateFlow<Int> = _pendientesSync.asStateFlow()
+    /**
+     * Estado de sincronización del usuario autenticado (barra de estado, HU-08/HU-20).
+     * Un único flujo que cambia de usuario con la sesión: al cerrar sesión o entrar con
+     * otra cuenta ya no se mezclan los contadores del usuario anterior.
+     */
+    val estadoSincronizacion: StateFlow<EstadoSincronizacion> = _uiState
+        .map { (it as? SesionUiState.Autenticada)?.sesion?.uid }
+        .distinctUntilChanged()
+        .flatMapLatest { uid ->
+            if (uid == null) flowOf(EstadoSincronizacion()) else sincronizacionRepository.observarEstado(uid)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, EstadoSincronizacion())
 
     fun limpiarAlertaPendientes() {
         _alertaPendientes.value = null
@@ -59,25 +74,15 @@ class SesionViewModel @Inject constructor(
         viewModelScope.launch {
             val sesion = obtenerSesionActual()
             _uiState.value = sesion?.let { SesionUiState.Autenticada(it) } ?: SesionUiState.SinSesion
-            if (sesion != null) {
-                sincronizacionRepository.observarPendientes(sesion.uid).collect {
-                    _pendientesSync.value = it
-                }
-            }
         }
     }
 
     fun onLoginExitoso(sesion: UsuarioSesion) {
         _uiState.value = SesionUiState.Autenticada(sesion)
-        viewModelScope.launch {
-            sincronizacionRepository.observarPendientes(sesion.uid).collect {
-                _pendientesSync.value = it
-            }
-        }
     }
 
     fun forzarSincronizacion() {
-        conciliador.solicitar()
+        sincronizacionRepository.solicitarSincronizacion()
     }
 
     fun cerrarSesion() {

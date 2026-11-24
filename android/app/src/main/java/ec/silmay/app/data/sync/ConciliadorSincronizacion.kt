@@ -124,9 +124,13 @@ class ConciliadorSincronizacion(
         firestore.waitForPendingWrites().await()
 
         var quedanIndeterminados = false
+        var confirmados = 0
         for (pendiente in pendientes) {
             when (resolver(pendiente)) {
-                ResolucionPendiente.CONFIRMADO -> bitacora.quitar(pendiente)
+                ResolucionPendiente.CONFIRMADO -> {
+                    bitacora.quitar(pendiente)
+                    confirmados++
+                }
                 ResolucionPendiente.RECHAZADO -> {
                     val operacion = if (pendiente.esActualizacion) {
                         OperacionRechazada.UPDATE
@@ -148,6 +152,7 @@ class ConciliadorSincronizacion(
                 ResolucionPendiente.INDETERMINADO -> quedanIndeterminados = true
             }
         }
+        if (confirmados > 0) bitacora.registrarSincronizacion(reloj.ahoraMillis())
         quedanIndeterminados
     }
 

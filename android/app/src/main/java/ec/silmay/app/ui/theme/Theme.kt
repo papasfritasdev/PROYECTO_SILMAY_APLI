@@ -1,57 +1,57 @@
 package ec.silmay.app.ui.theme
 
-import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+/**
+ * Esquema "Exterior" (guía §2.3): claro y de alto contraste para pleno sol. Sin color
+ * dinámico (la identidad no depende del fondo de pantalla del teléfono) y sin seguir el
+ * modo oscuro del sistema; el modo "Cabina" se difiere al Sprint 5.
+ */
+internal val EsquemaExterior = lightColorScheme(
+    primary = PaletaSilmay.Ambar500,
+    onPrimary = PaletaSilmay.Basalto900,
+    primaryContainer = PaletaSilmay.Ambar100,
+    onPrimaryContainer = PaletaSilmay.Basalto900,
+    secondary = PaletaSilmay.Acero700,
+    onSecondary = PaletaSilmay.Blanco,
+    secondaryContainer = PaletaSilmay.Arena100,
+    onSecondaryContainer = PaletaSilmay.Basalto900,
+    tertiary = PaletaSilmay.AzulAcero600,
+    onTertiary = PaletaSilmay.Blanco,
+    tertiaryContainer = PaletaSilmay.InfoFondo,
+    onTertiaryContainer = PaletaSilmay.AzulAcero600,
+    background = PaletaSilmay.Arena50,
+    onBackground = PaletaSilmay.Basalto900,
+    surface = PaletaSilmay.Blanco,
+    onSurface = PaletaSilmay.Basalto900,
+    surfaceVariant = PaletaSilmay.Arena100,
+    onSurfaceVariant = PaletaSilmay.Pizarra600,
+    surfaceTint = PaletaSilmay.Blanco,
+    inverseSurface = PaletaSilmay.Grafito800,
+    inverseOnSurface = PaletaSilmay.Blanco,
+    inversePrimary = PaletaSilmay.Ambar500,
+    outline = PaletaSilmay.Pizarra600,
+    outlineVariant = PaletaSilmay.Piedra300,
+    error = PaletaSilmay.Peligro700,
+    onError = PaletaSilmay.Blanco,
+    errorContainer = PaletaSilmay.PeligroFondo,
+    onErrorContainer = PaletaSilmay.Peligro700,
+    scrim = PaletaSilmay.Basalto900,
+    surfaceBright = PaletaSilmay.Blanco,
+    surfaceDim = PaletaSilmay.Arena100,
+    surfaceContainerLowest = PaletaSilmay.Blanco,
+    surfaceContainerLow = PaletaSilmay.Blanco,
+    surfaceContainer = PaletaSilmay.Blanco,
+    surfaceContainerHigh = PaletaSilmay.Arena50,
+    surfaceContainerHighest = PaletaSilmay.Arena100
 )
 
 @Composable
-fun SilmayTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
+fun SilmayTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = EsquemaExterior,
         typography = Typography,
         content = content
     )

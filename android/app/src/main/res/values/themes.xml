@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.Silmay" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Silmay" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Fondo "arena" de la guía de estilo mientras carga Compose (evita destello blanco). -->
+        <item name="android:windowBackground">@color/arena_50</item>
+    </style>
 </resources>

@@ -20,6 +20,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -100,6 +101,8 @@ class ConciliadorSincronizacionTest {
             auditoria.registrarRechazo("jornadas", rechazado.uuid, OperacionRechazada.CREATE)
         }
         coVerify(exactly = 0) { auditoria.registrarRechazo("gastos", any(), any()) }
+        // Hubo una confirmación: se registra el momento del último envío.
+        assertEquals(1_000L, bitacora.observarUltimaSincronizacion().first())
     }
 
     @Test
@@ -181,6 +184,8 @@ class ConciliadorSincronizacionTest {
 
         coVerify { auditoria.registrarRechazo("jornadas", rechazado.uuid, OperacionRechazada.CREATE) }
         assertTrue(bitacora.listar().isEmpty())
+        // Solo hubo rechazos: no cuenta como envío exitoso.
+        assertEquals(null, bitacora.observarUltimaSincronizacion().first())
     }
 
     @Test

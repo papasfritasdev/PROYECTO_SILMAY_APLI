@@ -75,8 +75,11 @@ object SyncModule {
 
     @Provides
     @Singleton
-    fun provideSincronizacionRepository(bitacora: BitacoraPendientes): SincronizacionRepository =
-        SincronizacionRepositoryImpl(bitacora)
+    fun provideSincronizacionRepository(
+        bitacora: BitacoraPendientes,
+        conciliador: ConciliadorSincronizacion,
+        programador: ProgramadorSincronizacion
+    ): SincronizacionRepository = SincronizacionRepositoryImpl(bitacora, conciliador, programador)
 
     @Provides
     @Singleton

@@ -1,6 +1,6 @@
 package ec.silmay.app.presentation.sesion
 
-import ec.silmay.app.data.sync.ConciliadorSincronizacion
+import ec.silmay.app.domain.model.EstadoSincronizacion
 import ec.silmay.app.domain.model.Rol
 import ec.silmay.app.domain.model.UsuarioSesion
 import ec.silmay.app.domain.repository.NetworkMonitor
@@ -35,9 +35,8 @@ class SesionViewModelTest {
     private val cerrarSesion: CerrarSesionUseCase = mockk()
     private val networkMonitor: NetworkMonitor = mockk()
     private val sincronizacionRepository: SincronizacionRepository = mockk()
-    private val conciliador: ConciliadorSincronizacion = mockk()
-
-    private val pendientesFlow = MutableStateFlow(0)
+    private val estadoOp1 = MutableStateFlow(EstadoSincronizacion())
+    private val estadoOp2 = MutableStateFlow(EstadoSincronizacion(pendientes = 9))
     private val redFlow = MutableStateFlow(true)
 
     private val sesion = UsuarioSesion(
@@ -54,8 +53,7 @@ class SesionViewModelTest {
         obtenerSesion,
         cerrarSesion,
         networkMonitor,
-        sincronizacionRepository,
-        conciliador
+        sincronizacionRepository
     )
 
     @Before
@@ -64,8 +62,9 @@ class SesionViewModelTest {
         coEvery { cerrarSesion() } returns CerrarSesionResultado.Exito
         every { networkMonitor.esOnline } returns redFlow
         every { networkMonitor.estaConectado() } returns true
-        every { sincronizacionRepository.observarPendientes(any()) } returns pendientesFlow
-        every { conciliador.solicitar() } returns Unit
+        every { sincronizacionRepository.observarEstado("op-1") } returns estadoOp1
+        every { sincronizacionRepository.observarEstado("op-2") } returns estadoOp2
+        every { sincronizacionRepository.solicitarSincronizacion() } returns Unit
     }
 
     @After
@@ -142,20 +141,40 @@ class SesionViewModelTest {
         advanceUntilIdle()
 
         viewModel.forzarSincronizacion()
-        verify(exactly = 1) { conciliador.solicitar() }
+        verify(exactly = 1) { sincronizacionRepository.solicitarSincronizacion() }
     }
 
     @Test
-    fun `observarPendientes actualiza reactivamente el flujo de pendientes`() = runTest {
+    fun `el estado de sincronizacion sigue reactivamente al usuario autenticado`() = runTest {
         coEvery { obtenerSesion() } returns sesion
         val viewModel = crearViewModel()
         advanceUntilIdle()
 
-        assertEquals(0, viewModel.pendientesSync.value)
+        assertEquals(EstadoSincronizacion(), viewModel.estadoSincronizacion.value)
 
-        pendientesFlow.value = 3
+        estadoOp1.value = EstadoSincronizacion(pendientes = 3, rechazados = 1, ultimaSincronizacionMillis = 5L)
         advanceUntilIdle()
 
-        assertEquals(3, viewModel.pendientesSync.value)
+        assertEquals(EstadoSincronizacion(3, 1, 5L), viewModel.estadoSincronizacion.value)
+    }
+
+    @Test
+    fun `al cambiar de usuario no se mezclan los contadores del anterior`() = runTest {
+        coEvery { obtenerSesion() } returns sesion
+        val viewModel = crearViewModel()
+        advanceUntilIdle()
+
+        viewModel.cerrarSesion()
+        advanceUntilIdle()
+        assertEquals(EstadoSincronizacion(), viewModel.estadoSincronizacion.value)
+
+        viewModel.onLoginExitoso(sesion.copy(uid = "op-2"))
+        advanceUntilIdle()
+        assertEquals(9, viewModel.estadoSincronizacion.value.pendientes)
+
+        // Cambios del usuario anterior ya no afectan al estado visible.
+        estadoOp1.value = EstadoSincronizacion(pendientes = 1)
+        advanceUntilIdle()
+        assertEquals(9, viewModel.estadoSincronizacion.value.pendientes)
     }
 }

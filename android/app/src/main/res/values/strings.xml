@@ -29,7 +29,8 @@
     <string name="menu_modulo_despachos">Despachos de pétreos</string>
     <string name="menu_modulo_gastos">Gastos diarios</string>
     <string name="menu_modulo_registros_zona">Registros de la zona</string>
-    <string name="menu_modulo_proximamente">Disponible en próximos sprints</string>
+    <string name="menu_detalle_jornada">Inicie o cierre su turno de maquinaria</string>
+    <string name="menu_detalle_despachos">Registre ventas y salidas de material</string>
     <string name="menu_cerrar_sesion">Cerrar sesión</string>
 
     <!-- Alerta de protección de cierre de sesión (HU-07 CA3 / RF-04) -->
@@ -75,10 +76,45 @@
     <string name="despacho_error_campos">Por favor complete todos los campos obligatorios con valores mayores a cero.</string>
     <string name="despacho_guardado_exitoso">Despacho guardado exitosamente en el dispositivo</string>
 
-    <!-- Indicadores de Sincronización y Conectividad (HU-08 CA1) -->
-    <string name="sync_estado_online">En línea</string>
-    <string name="sync_estado_offline">Sin conexión (Modo avión)</string>
+    <!-- Barra de sincronización, visible en todas las pantallas (HU-08 CA1/CA3, HU-20) -->
+    <string name="sync_sin_senal">Sin señal</string>
+    <string name="sync_enviando">Enviando</string>
     <string name="sync_todo_sincronizado">Todo sincronizado</string>
-    <string name="sync_pendientes_formato">%1$d pendiente(s) de sincronizar</string>
-    <string name="sync_btn_forzar">Sincronizar ahora</string>
+    <string name="sync_sin_pendientes">sin pendientes</string>
+    <string name="sync_revise_registros">revise sus registros</string>
+    <string name="sync_ultimo_envio">último envío %1$s</string>
+    <string name="sync_accion">Sincronizar ahora</string>
+    <plurals name="sync_pendientes">
+        <item quantity="one">%1$d pendiente</item>
+        <item quantity="other">%1$d pendientes</item>
+    </plurals>
+    <plurals name="sync_rechazados">
+        <item quantity="one">%1$d registro rechazado</item>
+        <item quantity="other">%1$d registros rechazados</item>
+    </plurals>
+
+    <!-- Estados de registro (HU-08) -->
+    <string name="estado_pendiente">Pendiente</string>
+    <string name="estado_sincronizado">Sincronizado</string>
+    <string name="estado_rechazado">Rechazado</string>
+    <string name="estado_observado">Observado</string>
+
+    <!-- Componentes comunes del sistema de diseño (HU-20) -->
+    <string name="accion_volver">Volver</string>
+    <string name="accion_cancelar">Cancelar</string>
+    <string name="accion_reintentar">Reintentar</string>
+    <string name="accion_aumentar">Aumentar %1$s</string>
+    <string name="accion_disminuir">Disminuir %1$s</string>
+    <string name="campo_calculado">Calculado por el sistema</string>
+    <string name="campo_seleccione">Seleccione…</string>
+    <string name="logo_descripcion">SILMAY</string>
+    <string name="accion_mostrar_contrasena">Mostrar contraseña</string>
+    <string name="accion_ocultar_contrasena">Ocultar contraseña</string>
+
+    <!-- Inicio de sesión (HU-01a) -->
+    <string name="login_subtitulo">Operaciones de cantera y maquinaria</string>
+    <string name="login_titulo">Iniciar sesión</string>
+    <string name="login_correo">Correo electrónico</string>
+    <string name="login_contrasena">Contraseña</string>
+    <string name="login_boton">Ingresar</string>
 </resources>

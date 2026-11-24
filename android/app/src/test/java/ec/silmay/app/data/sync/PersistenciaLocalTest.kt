@@ -2,6 +2,8 @@ package ec.silmay.app.data.sync
 
 import ec.silmay.app.data.device.DispositivoRepositoryImpl
 import ec.silmay.app.domain.sync.UuidV4
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -128,5 +130,18 @@ class PersistenciaLocalTest {
                 "basura|x"
 
         assertEquals(listOf("b", "a"), BitacoraPendientesPreferencias(prefs).listarRechazados().map { it.uuid })
+    }
+
+    @Test
+    fun `la hora de la ultima sincronizacion se persiste y se publica`() = runTest {
+        val prefs = PreferenciasEnMemoria()
+        val bitacora = BitacoraPendientesPreferencias(prefs)
+        assertNull(bitacora.observarUltimaSincronizacion().first())
+
+        bitacora.registrarSincronizacion(42L)
+
+        assertEquals(42L, bitacora.observarUltimaSincronizacion().first())
+        // Persistido: una instancia nueva (reinicio de la app) lee el mismo valor.
+        assertEquals(42L, BitacoraPendientesPreferencias(prefs).observarUltimaSincronizacion().first())
     }
 }

@@ -80,6 +80,10 @@ interface BitacoraPendientes {
     fun marcarRechazado(pendiente: PendienteSync, detectadoEnMillis: Long)
     fun listarRechazados(): List<RegistroRechazado>
     fun observarRechazados(): Flow<List<RegistroRechazado>>
+
+    /** Momento en que el servidor confirmó por última vez escrituras de este dispositivo. */
+    fun registrarSincronizacion(momentoMillis: Long)
+    fun observarUltimaSincronizacion(): Flow<Long?>
 }
 
 class BitacoraPendientesPreferencias(
@@ -89,10 +93,12 @@ class BitacoraPendientesPreferencias(
     companion object {
         const val CLAVE_PENDIENTES = "pendientes"
         const val CLAVE_RECHAZADOS = "rechazados"
+        const val CLAVE_ULTIMA_SINCRONIZACION = "ultimaSincronizacion"
     }
 
     private val _pendientesFlow = MutableStateFlow<List<PendienteSync>>(emptyList())
     private val _rechazadosFlow = MutableStateFlow<List<RegistroRechazado>>(emptyList())
+    private val _ultimaSincronizacionFlow = MutableStateFlow<Long?>(null)
 
     init {
         publicar()
@@ -102,6 +108,14 @@ class BitacoraPendientesPreferencias(
 
     override fun observarRechazados(): Flow<List<RegistroRechazado>> =
         _rechazadosFlow.asStateFlow()
+
+    override fun observarUltimaSincronizacion(): Flow<Long?> = _ultimaSincronizacionFlow.asStateFlow()
+
+    @Synchronized
+    override fun registrarSincronizacion(momentoMillis: Long) {
+        preferencias.edit(commit = true) { putLong(CLAVE_ULTIMA_SINCRONIZACION, momentoMillis) }
+        publicar()
+    }
 
     @Synchronized
     override fun agregar(pendiente: PendienteSync) {
@@ -152,6 +166,9 @@ class BitacoraPendientesPreferencias(
     private fun publicar() {
         _pendientesFlow.value = listar()
         _rechazadosFlow.value = listarRechazados()
+        _ultimaSincronizacionFlow.value = preferencias
+            .getLong(CLAVE_ULTIMA_SINCRONIZACION, -1L)
+            .takeIf { it >= 0L }
     }
 
     // getStringSet devuelve una instancia interna que no debe modificarse: siempre se copia.
