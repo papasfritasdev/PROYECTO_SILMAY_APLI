@@ -32,6 +32,8 @@ Gestión de cuentas y perfiles autoritativos.
 - `zonaAsignada` (string): Frente operativo asignado (ej. `'cantera-banos'`).
 - `cargo` (string): Título o puesto de trabajo.
 - `estado` (boolean): `true` (activo) o `false` (baja lógica / deshabilitado).
+- `fechaBaja` (timestamp, opcional, Sprint 4, HU-17/D-7): la escribe `gestionarUsuario` al dar de baja la cuenta y la elimina al reactivarla. Las reglas aceptan de una cuenta dada de baja solo lo capturado antes (`createdAtClient < fechaBaja`), mientras su token siga vigente.
+- `zonaAnterior` (string) y `fechaCambioZona` (timestamp), opcionales (Sprint 4, HU-17/D-7): los escribe `gestionarUsuario` al cambiar `zonaAsignada`. Las reglas aceptan la zona anterior solo para lo capturado antes del cambio.
 
 ### 2.2 Colección `jornadas`
 Registro de turnos de maquinaria pesada.
@@ -185,6 +187,7 @@ Configuraciones globales del sistema (documento único `sistema`).
 - `umbralProximoMantenimiento` (number, rango 0.0 - 1.0): Por defecto `0.90`.
 - `zonaHoraria` (string): Por defecto `'America/Guayaquil'`.
 - `toleranciaHorometroHoras` (number > 0, opcional, Sprint 4): margen de coherencia Δ horómetro vs horas (HU-18 CA2). Por defecto `1.0`.
+- `horasCaducidadSesionOffline` (integer 1–720, opcional, Sprint 4): horas sin validar la cuenta con el servidor tras las que el móvil bloquea la captura nueva (HU-17 CA1, D-5). Por defecto `72`.
 
 ### 2.12 Colección `auditoria`
 Bitácora inmutable append-only gestionada exclusivamente por Cloud Functions.
@@ -221,4 +224,13 @@ Cierre de caja diario del operador (rendición de cuentas). UUID v4 de cliente c
 - `entregadoUSD` (number, 0 ≤ entregado ≤ contado, **declarado**) y `saldoFinalUSD` = contado − entregado.
 - Campos de validación contable (`estadoValidacion`, `validadoPor`, `fechaValidacion`, `comentarioValidacion`), control sistémico (`secuenciaDispositivo`, `controlTiempo`) y campos de control (`uuid`, `createdAtClient`, `syncedAtServer`, `userId`, `deviceId`, `zona`, `revisionCliente`).
 - Las Security Rules verifican toda la aritmética (±0,005). Con la caja del día cerrada, la app no registra más despachos ni gastos con esa fecha (MSG-28).
+
+### 2.14 Colección `revisionesCuenta` (Sprint 4, HU-17 / D-7)
+Registros que llegaron al servidor desde una cuenta dada de baja, con la zona cambiada o inexistente. La escriben solo los disparadores `marcarRevisionCuenta` (Admin SDK) al crearse un documento en `jornadas`, `despachos`, `gastos` o `cierresCaja`; el registro original no se modifica, para no romper los reintentos idempotentes del móvil. Lectura: Admin y Contador.
+- ID determinista `{coleccion}_{registroId}` (un reintento del disparador no duplica la marca).
+- `coleccion`, `registroId`, `userId`, `zona`, `createdAtClient`: identifican el registro.
+- `motivo` (string enum): `'baja' | 'cambio-zona' | 'usuario-inexistente'`.
+- `fechaBaja`, `zonaAsignada`, `fechaCambioZona`: estado de la cuenta al marcar.
+- `estado` (string): `'pendiente'` (la revisión del contador llega en el Sprint 5).
+- `marcadoEn` (timestamp de servidor).
 

@@ -30,6 +30,12 @@
     <string name="msg_26">La cantidad en viajes debe ser un número entero.</string>
     <string name="msg_27">Indique el motivo de la diferencia entre el efectivo contado y el esperado.</string>
     <string name="msg_28">La caja de este día ya fue cerrada. No se pueden registrar más cobros ni gastos con esta fecha.</string>
+    <string name="msg_29">Su sesión sin conexión caducó. Conéctese a Internet para seguir registrando; sus registros pendientes se seguirán enviando.</string>
+    <string name="msg_30">El PIN debe tener de 4 a 6 dígitos y no ser una secuencia simple (como 1111 o 1234).</string>
+    <string name="msg_31">Los PIN ingresados no coinciden.</string>
+    <string name="msg_32">PIN incorrecto.</string>
+    <string name="msg_33">PIN bloqueado tras 5 intentos fallidos. Inicie sesión con su correo y contraseña (requiere conexión).</string>
+    <string name="msg_34">Por seguridad, inicie sesión con su correo y contraseña (requiere conexión).</string>
 
     <!-- Menú principal por rol (HU-01a CA1) -->
     <string name="menu_titulo_operador">Menú del Operador</string>
@@ -150,6 +156,24 @@
     <string name="gastos_sin_registros">Aún no registra gastos hoy.</string>
     <string name="gastos_item">%1$s · %2$s · comprobante %3$s</string>
     <string name="menu_detalle_gastos">Registre egresos con su comprobante</string>
+
+    <!-- Sesión offline segura (HU-17) -->
+    <string name="pin_titulo_ingresar">Ingrese su PIN</string>
+    <string name="pin_titulo_crear">Cree su PIN de acceso</string>
+    <string name="pin_titulo_confirmar">Confirme su PIN</string>
+    <string name="pin_ayuda_crear">De 4 a 6 dígitos. Lo pedirá la app cada vez que la abra en este equipo, aun sin conexión.</string>
+    <string name="pin_intentos_restantes">Intentos restantes: %1$d</string>
+    <string name="pin_digitos_ingresados">%1$d dígitos ingresados</string>
+    <string name="pin_btn_ingresar">Ingresar</string>
+    <string name="pin_btn_continuar">Continuar</string>
+    <string name="pin_btn_guardar">Guardar PIN</string>
+    <string name="pin_borrar">Borrar</string>
+    <string name="pin_usar_contrasena">Olvidé mi PIN: usar correo y contraseña</string>
+    <string name="desactivada_titulo">Cuenta deshabilitada</string>
+    <string name="desactivada_pendientes">Este equipo conserva %1$d registros pendientes de sincronizar. No se han perdido.</string>
+    <string name="desactivada_sin_pendientes">Todos sus registros ya fueron enviados al servidor.</string>
+    <string name="desactivada_indicacion">No puede crear registros nuevos. Entregue el equipo a la administración de SILMAY para revisar los pendientes.</string>
+    <string name="desactivada_reingresar">Iniciar sesión si su cuenta fue reactivada</string>
 
     <!-- Cierre de caja (HU-19) -->
     <string name="caja_titulo">Cierre de caja</string>

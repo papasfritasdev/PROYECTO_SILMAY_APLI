@@ -15,6 +15,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * 1. Renovar el ancla de hora del servidor (HU-18 CA3) con el `iat` de un token recién
  *    emitido por Firebase Auth.
  * 2. Actualizar desde el servidor catálogos, maquinaria y parámetros (HU-07 CA2/CA4).
+ * 3. Revalidar la cuenta con el servidor (HU-17): renueva el plazo de la sesión offline o
+ *    detecta la baja o la revocación.
  *
  * Se limita a una ejecución cada [intervaloMinimoMs] salvo al entrar un usuario nuevo,
  * para no consumir datos ni batería en redes intermitentes (RNF-04).
@@ -26,6 +28,9 @@ class TareasAlConectar(
     private val obtenerHoraServidorMs: suspend () -> Long?,
     private val registrarAnclaHora: (Long) -> Unit,
     private val actualizarCatalogos: suspend () -> Boolean,
+    private val revalidarSesion: suspend (uid: String) -> Unit,
+    /** El SDK de Auth cerró la sesión de [uid] sin que la app lo pidiera (o por un logout). */
+    private val alPerderSesion: suspend (uid: String) -> Unit = {},
     private val relojMonotonicoMs: () -> Long,
     private val intervaloMinimoMs: Long = INTERVALO_MINIMO_MS
 ) {
@@ -37,11 +42,19 @@ class TareasAlConectar(
     private val exclusion = Mutex()
     private var ultimaEjecucionMs: Long? = null
     private var ultimoUsuario: String? = null
+    @Volatile
+    private var uidObservado: String? = null
 
     fun iniciar() {
         if (!iniciado.compareAndSet(false, true)) return
         auth.addAuthStateListener { sesion ->
             val uid = sesion.currentUser?.uid
+            val anterior = uidObservado
+            uidObservado = uid
+            // HU-17 CA3: Firebase cierra la sesión al recibir USER_DISABLED o un token revocado.
+            if (uid == null && anterior != null) {
+                alcance.launch { alPerderSesion(anterior) }
+            }
             if (uid != null && uid != ultimoUsuario) {
                 alcance.launch { ejecutar(forzar = true) }
             }
@@ -65,6 +78,15 @@ class TareasAlConectar(
         }
 
         var exito = true
+        // Primero la revalidación: si la cuenta fue deshabilitada, el primer token forzado
+        // falla y Firebase cierra la sesión; aquí se captura el motivo exacto (baja o revocación).
+        try {
+            revalidarSesion(uid)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            exito = false
+        }
         try {
             obtenerHoraServidorMs()?.let(registrarAnclaHora) ?: run { exito = false }
         } catch (e: CancellationException) {

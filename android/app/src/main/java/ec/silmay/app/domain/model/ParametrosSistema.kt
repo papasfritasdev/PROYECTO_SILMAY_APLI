@@ -7,10 +7,13 @@ package ec.silmay.app.domain.model
  *        horas de la jornada (HU-18 CA2). Por defecto 1 hora.
  */
 data class ParametrosSistema(
-    val toleranciaHorometroHoras: Double = TOLERANCIA_HOROMETRO_POR_DEFECTO
+    val toleranciaHorometroHoras: Double = TOLERANCIA_HOROMETRO_POR_DEFECTO,
+    /** HU-17 CA1 (D-5): horas sin validar con el servidor antes de bloquear la captura. */
+    val horasCaducidadSesionOffline: Long = HORAS_CADUCIDAD_POR_DEFECTO
 ) {
     companion object {
         const val TOLERANCIA_HOROMETRO_POR_DEFECTO = 1.0
+        const val HORAS_CADUCIDAD_POR_DEFECTO = 72L
     }
 }
 

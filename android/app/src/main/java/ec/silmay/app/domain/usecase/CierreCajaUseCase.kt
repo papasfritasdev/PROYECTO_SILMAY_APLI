@@ -6,6 +6,7 @@ import ec.silmay.app.domain.model.CierreCaja
 import ec.silmay.app.domain.model.EstadoValidacion
 import ec.silmay.app.domain.model.ResumenCaja
 import ec.silmay.app.domain.model.TotalesCaja
+import ec.silmay.app.domain.seguridad.GuardiaCaptura
 import ec.silmay.app.domain.repository.AuthRepository
 import ec.silmay.app.domain.repository.CierreCajaRepository
 import ec.silmay.app.domain.repository.DespachoRepository
@@ -107,11 +108,14 @@ class CerrarCajaUseCase(
     private val cuadre: CuadreCaja,
     private val secuencia: SecuenciaDispositivoRepository,
     private val generadorUuid: GeneradorUuid,
-    private val reloj: RelojConfiable
+    private val reloj: RelojConfiable,
+    /** HU-17 CA1/CA3: sesión caducada o cuenta dada de baja bloquean la captura nueva. */
+    private val guardia: GuardiaCaptura
 ) {
     suspend operator fun invoke(params: CerrarCajaParams): AppResult<CierreCaja> {
         val sesion = authRepository.obtenerSesionActual() ?: return AppResult.Error(AppMessage.MSG_18)
         if (!sesion.estado || !sesion.rol.habilitadoEnMovil) return AppResult.Error(AppMessage.MSG_13)
+        guardia.verificar()?.let { return AppResult.Error(it) }
 
         val contado = params.efectivoContadoUSD?.takeIf { it.isFinite() && it >= 0.0 }
             ?.let { BigDecimal.valueOf(it).setScale(2, RoundingMode.HALF_UP) }

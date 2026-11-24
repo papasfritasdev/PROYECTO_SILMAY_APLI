@@ -249,15 +249,29 @@ async function actualizarUsuario(
     await auth.revokeRefreshTokens(uid);
   }
 
+  const reactivacion = previo.estado === false && perfil.estado === true;
+  const cambioDeZona = previo.zonaAsignada !== perfil.zonaAsignada;
+
+  // HU-17 / D-7: las reglas aceptan lo capturado offline antes de la baja o del cambio de
+  // zona comparando `createdAtClient` con estas fechas (y `marcarRevisionCuenta` lo marca).
+  const politica: Record<string, unknown> = {};
+  if (bajaLogica) politica.fechaBaja = FieldValue.serverTimestamp();
+  if (reactivacion) politica.fechaBaja = FieldValue.delete();
+  if (cambioDeZona) {
+    politica.zonaAnterior = previo.zonaAsignada;
+    politica.fechaCambioZona = FieldValue.serverTimestamp();
+  }
+
   const usuarioDoc: UsuarioDoc = { uid, ...perfil };
   const batch = db.batch();
-  batch.set(ref, usuarioDoc, { merge: true });
+  batch.set(ref, { ...usuarioDoc, ...politica }, { merge: true });
   registrarAuditoria(batch, db, "UPDATE", uid, autorUid, {
     antes: { rol: previo.rol, estado: previo.estado, zonaAsignada: previo.zonaAsignada },
     despues: { rol: perfil.rol, estado: perfil.estado, zonaAsignada: perfil.zonaAsignada },
     bajaLogica,
-    reactivacion: previo.estado === false && perfil.estado === true,
+    reactivacion,
     cambioDeRol,
+    cambioDeZona,
     cambioDeContrasena: Boolean(password)
   });
   await batch.commit();

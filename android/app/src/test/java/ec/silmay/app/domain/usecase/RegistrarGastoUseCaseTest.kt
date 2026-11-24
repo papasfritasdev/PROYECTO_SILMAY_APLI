@@ -30,6 +30,8 @@ import java.time.ZonedDateTime
 
 /** HU-06 CA1–CA4 + HU-18: gastos de campo con comprobante y método de pago. */
 class RegistrarGastoUseCaseTest {
+    private var bloqueoCaptura: ec.silmay.app.domain.model.AppMessage? = null
+    private val guardia = ec.silmay.app.domain.seguridad.GuardiaCaptura { bloqueoCaptura }
 
     private val auth: AuthRepository = mockk()
     private val dispositivo: DispositivoRepository = mockk()
@@ -56,7 +58,7 @@ class RegistrarGastoUseCaseTest {
         coEvery { auth.obtenerSesionActual() } returns Fixtures.sesion
         every { dispositivo.obtenerDeviceId() } returns "dev-1"
         coEvery { repo.guardarGasto(capture(guardado)) } returns AppResult.Success("g-1")
-        useCase = RegistrarGastoUseCase(auth, dispositivo, repo, cierres, secuencia, GeneradorUuid { "g-1" }, reloj)
+        useCase = RegistrarGastoUseCase(auth, dispositivo, repo, cierres, secuencia, GeneradorUuid { "g-1" }, reloj, guardia)
     }
 
     @Test
@@ -137,5 +139,11 @@ class RegistrarGastoUseCaseTest {
     fun `HU-19 CA3 - con la caja del dia cerrada no se registra (MSG_28)`() = runTest {
         coEvery { cierres.obtenerCierre(any(), any()) } returns AppResult.Success(mockk())
         assertEquals(AppMessage.MSG_28, (useCase(params()) as AppResult.Error).message)
+    }
+
+    @Test
+    fun `HU-17 CA1 - con la sesion offline caducada no se captura (MSG_29)`() = runTest {
+        bloqueoCaptura = AppMessage.MSG_29
+        assertEquals(AppMessage.MSG_29, (useCase(params()) as AppResult.Error).message)
     }
 }

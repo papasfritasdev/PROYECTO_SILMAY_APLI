@@ -32,6 +32,8 @@ import java.math.BigDecimal
 
 /** HU-19 CA1–CA3: cuadre calculado por el sistema y cierre de caja diario. */
 class CierreCajaUseCaseTest {
+    private var bloqueoCaptura: ec.silmay.app.domain.model.AppMessage? = null
+    private val guardia = ec.silmay.app.domain.seguridad.GuardiaCaptura { bloqueoCaptura }
 
     private val auth: AuthRepository = mockk()
     private val dispositivo: DispositivoRepository = mockk()
@@ -76,7 +78,7 @@ class CierreCajaUseCaseTest {
         coEvery { cierres.obtenerCierre("op-42", dia.clave) } returns AppResult.Success(null)
         coEvery { cierres.guardarCierre(capture(guardado)) } returns AppResult.Success("cierre-1")
         cuadre = CuadreCaja(despachos, gastos, cierres)
-        cerrar = CerrarCajaUseCase(auth, dispositivo, cierres, cuadre, secuencia, GeneradorUuid { "cierre-1" }, reloj)
+        cerrar = CerrarCajaUseCase(auth, dispositivo, cierres, cuadre, secuencia, GeneradorUuid { "cierre-1" }, reloj, guardia)
     }
 
     @Test
@@ -153,5 +155,11 @@ class CierreCajaUseCaseTest {
         val t = TotalesCaja.de(emptyList(), emptyList())
         assertEquals(BigDecimal("0.00"), t.totalCobrado)
         assertEquals(BigDecimal("0.00"), t.totalGastos)
+    }
+
+    @Test
+    fun `HU-17 CA1 - con la sesion offline caducada no se captura (MSG_29)`() = runTest {
+        bloqueoCaptura = AppMessage.MSG_29
+        assertEquals(AppMessage.MSG_29, (cerrar(CerrarCajaParams(154.5)) as AppResult.Error).message)
     }
 }

@@ -78,7 +78,11 @@ const CATALOGOS_DEMO: Record<'clientes' | 'lugares', ItemCatalogo[]> = {
 
 const PARAMETROS_SISTEMA = {
   umbralProximoMantenimiento: 0.9,
-  zonaHoraria: 'America/Guayaquil'
+  zonaHoraria: 'America/Guayaquil',
+  // HU-18 CA2: margen Δ horómetro vs horas brutas.
+  toleranciaHorometroHoras: 1,
+  // HU-17 CA1 (D-5): horas sin validar con el servidor antes de bloquear la captura.
+  horasCaducidadSesionOffline: 72
 };
 
 function esYaExistente(error: unknown): boolean {

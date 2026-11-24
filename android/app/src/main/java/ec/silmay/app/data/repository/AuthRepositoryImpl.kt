@@ -12,6 +12,9 @@ import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.UsuarioSesion
 import ec.silmay.app.domain.repository.AuthRepository
+import ec.silmay.app.domain.seguridad.ResultadoRevalidacion
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -106,6 +109,39 @@ class AuthRepositoryImpl @Inject constructor(
             }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    override suspend fun revalidarConServidor(): ResultadoRevalidacion {
+        val user = auth.currentUser ?: return ResultadoRevalidacion.Revocada
+        val rol = try {
+            // Token nuevo: falla si la cuenta fue deshabilitada o sus sesiones revocadas.
+            user.getIdToken(true).await().claims["role"] as? String
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidUserException) {
+            return if (e.errorCode == ERROR_USER_DISABLED) ResultadoRevalidacion.Desactivada
+            else ResultadoRevalidacion.Revocada
+        } catch (_: Exception) {
+            return ResultadoRevalidacion.SinRed
+        }
+        val doc = try {
+            firestore.collection(COLECCION_USUARIOS).document(user.uid).get(Source.SERVER).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            return if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) ResultadoRevalidacion.Revocada
+            else ResultadoRevalidacion.SinRed
+        } catch (_: Exception) {
+            return ResultadoRevalidacion.SinRed
+        }
+        if (!doc.exists()) return ResultadoRevalidacion.Revocada
+        val sesion = UsuarioMapper.desdeDocumento(doc, rol) ?: return ResultadoRevalidacion.Revocada
+        return when {
+            !sesion.estado -> ResultadoRevalidacion.Desactivada
+            // Cambio a un rol sin acceso móvil: debe volver a autenticarse (verá MSG-13).
+            !sesion.rol.habilitadoEnMovil -> ResultadoRevalidacion.Revocada
+            else -> ResultadoRevalidacion.Vigente
         }
     }
 

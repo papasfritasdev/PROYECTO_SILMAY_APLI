@@ -36,6 +36,12 @@ Este catálogo define los textos literales que deben desplegarse en pantalla ant
 | **MSG-26** | `La cantidad en viajes debe ser un número entero.` | Despacho en `viajes` con cantidad decimal (business-formulas §5). Agregado en Sprint 4 (HU-18); **pendiente de aprobación del equipo** (decisión D-8). | M2 (RF-11 / CU-02) |
 | **MSG-27** | `Indique el motivo de la diferencia entre el efectivo contado y el esperado.` | Cierre de caja con `|diferenciaUSD| ≥ 0,01` sin `motivoDiferencia` (HU-19 CA2). Agregado en Sprint 4 (HU-19); **pendiente de aprobación del equipo** (decisión D-8). | M3 (RF-15 / CU-05) |
 | **MSG-28** | `La caja de este día ya fue cerrada. No se pueden registrar más cobros ni gastos con esta fecha.` | Despacho, gasto o segundo cierre en un día con caja cerrada (HU-19 CA3). Agregado en Sprint 4 (HU-19); **pendiente de aprobación del equipo** (decisión D-8). | M2–M3 (Móvil) |
+| **MSG-29** | `Su sesión sin conexión caducó. Conéctese a Internet para seguir registrando; sus registros pendientes se seguirán enviando.` | Intento de crear un registro tras más de `horasCaducidadSesionOffline` horas (72 por defecto) sin validar la cuenta con el servidor, o con el reloj del equipo atrasado (HU-17 CA1). Agregado en Sprint 4 (HU-17); **pendiente de aprobación del equipo** (decisión D-8). | M1–M3 (Móvil) |
+| **MSG-30** | `El PIN debe tener de 4 a 6 dígitos y no ser una secuencia simple (como 1111 o 1234).` | Definición de un PIN con formato inválido o trivial (D-6). Agregado en Sprint 4 (HU-17); **pendiente de aprobación del equipo** (decisión D-8). | M7 (Móvil) |
+| **MSG-31** | `Los PIN ingresados no coinciden.` | Confirmación del PIN distinta del primero (D-6). Agregado en Sprint 4 (HU-17); **pendiente de aprobación del equipo** (decisión D-8). | M7 (Móvil) |
+| **MSG-32** | `PIN incorrecto.` | PIN erróneo al reabrir la app; se muestran los intentos restantes (HU-17 CA2). Agregado en Sprint 4 (HU-17); **pendiente de aprobación del equipo** (decisión D-8). | M7 (Móvil) |
+| **MSG-33** | `PIN bloqueado tras 5 intentos fallidos. Inicie sesión con su correo y contraseña (requiere conexión).` | Quinto fallo consecutivo del PIN (HU-17 CA2). Agregado en Sprint 4 (HU-17); **pendiente de aprobación del equipo** (decisión D-8). | M7 (Móvil) |
+| **MSG-34** | `Por seguridad, inicie sesión con su correo y contraseña (requiere conexión).` | Sesión sin PIN (anterior a HU-17), revocada por el servidor u "Olvidé mi PIN". Agregado en Sprint 4 (HU-17); **pendiente de aprobación del equipo** (decisión D-8). | M7 (Móvil) |
 
 ---
 

@@ -809,6 +809,70 @@ describe("cierresCaja (HU-19)", () => {
 });
 
 // =============================================================================
+describe("política de baja y cambio de zona (HU-17, D-7)", () => {
+  const perfilBase = (uid: string, extra: DocumentData): DocumentData => ({
+    uid,
+    nombres: `Usuario ${uid}`,
+    cedula: "1710034065",
+    telefono: null,
+    email: `${uid}@silmay.ec`,
+    rol: "operador",
+    tipoLicencia: null,
+    zonaAsignada: ZONA,
+    cargo: "Prueba",
+    estado: true,
+    ...extra
+  });
+  const gastoCreado = (uuid: string, userId: string, horas: number, zona = ZONA): DocumentData => ({
+    ...gasto(uuid, userId),
+    zona,
+    createdAtClient: ts(horas)
+  });
+
+  it("una cuenta dada de baja sin fechaBaja no puede crear (comportamiento previo)", async () => {
+    await assertFails(setDoc(doc(db("opInactivo"), `gastos/${UUID_A}`), gastoCreado(UUID_A, "opInactivo", -3)));
+  });
+
+  it("con fechaBaja acepta solo lo capturado antes de la baja", async () => {
+    await sembrar("usuarios/opInactivo", perfilBase("opInactivo", { estado: false, fechaBaja: ts(-1) }));
+    await assertSucceeds(setDoc(doc(db("opInactivo"), `gastos/${UUID_A}`), gastoCreado(UUID_A, "opInactivo", -3)));
+    await assertFails(setDoc(doc(db("opInactivo"), `gastos/${UUID_B}`), gastoCreado(UUID_B, "opInactivo", 0)));
+  });
+
+  it("la excepción de baja no alcanza a otro usuario ni a roles sin acceso móvil", async () => {
+    await sembrar("usuarios/opInactivo", perfilBase("opInactivo", { estado: false, fechaBaja: ts(-1) }));
+    await assertFails(setDoc(doc(db("opInactivo"), `gastos/${UUID_A}`), gastoCreado(UUID_A, "op1", -3)));
+    const contador = env.authenticatedContext("opInactivo", { role: "contador" }).firestore();
+    await assertFails(setDoc(doc(contador, `gastos/${UUID_A}`), gastoCreado(UUID_A, "opInactivo", -3)));
+  });
+
+  it("tras un cambio de zona acepta la zona anterior solo para lo capturado antes del cambio", async () => {
+    await sembrar(
+      "usuarios/op1",
+      perfilBase("op1", { zonaAsignada: OTRA_ZONA, zonaAnterior: ZONA, fechaCambioZona: ts(-1) })
+    );
+    await assertSucceeds(setDoc(doc(db("op1"), `gastos/${UUID_A}`), gastoCreado(UUID_A, "op1", -3, ZONA)));
+    await assertFails(setDoc(doc(db("op1"), `gastos/${UUID_B}`), gastoCreado(UUID_B, "op1", 0, ZONA)));
+    await assertSucceeds(setDoc(doc(db("op1"), `gastos/${UUID_B}`), gastoCreado(UUID_B, "op1", 0, OTRA_ZONA)));
+  });
+
+  it("CA3: el titular dado de baja lee sus registros (el móvil confirma lo subido), pero no los de otros", async () => {
+    await sembrar(`gastos/${UUID_A}`, gastoCreado(UUID_A, "opInactivo", -3));
+    await sembrar(`gastos/${UUID_B}`, gastoCreado(UUID_B, "op1", -3));
+    await assertSucceeds(getDoc(doc(db("opInactivo"), `gastos/${UUID_A}`)));
+    await assertFails(getDoc(doc(db("opInactivo"), `gastos/${UUID_B}`)));
+  });
+
+  it("una zona que no es ni la actual ni la anterior se rechaza", async () => {
+    await sembrar(
+      "usuarios/op1",
+      perfilBase("op1", { zonaAsignada: OTRA_ZONA, zonaAnterior: ZONA, fechaCambioZona: ts(-1) })
+    );
+    await assertFails(setDoc(doc(db("op1"), `gastos/${UUID_A}`), gastoCreado(UUID_A, "op1", -3, "zona-sur")));
+  });
+});
+
+// =============================================================================
 describe("maquinaria (HU-09)", () => {
   it("CA1: el admin registra una unidad con proximoMantenimientoHoras = base + intervalo", async () => {
     await assertSucceeds(setDoc(doc(db("admin1"), "maquinaria/EX-01"), maquina("EX-01")));
@@ -1058,6 +1122,12 @@ describe("catalogos y parametros", () => {
     await assertFails(
       setDoc(ref("admin1"), { umbralProximoMantenimiento: 0.9, zonaHoraria: "America/Guayaquil", toleranciaHorometroHoras: 0 })
     );
+    // HU-17 CA1: caducidad de la sesión offline, entero entre 1 y 720 h.
+    const base = { umbralProximoMantenimiento: 0.9, zonaHoraria: "America/Guayaquil" };
+    await assertSucceeds(setDoc(ref("admin1"), { ...base, horasCaducidadSesionOffline: 72 }));
+    await assertFails(setDoc(ref("admin1"), { ...base, horasCaducidadSesionOffline: 0 }));
+    await assertFails(setDoc(ref("admin1"), { ...base, horasCaducidadSesionOffline: 721 }));
+    await assertFails(setDoc(ref("admin1"), { ...base, horasCaducidadSesionOffline: 72.5 }));
     await assertSucceeds(getDoc(ref("op1")));
   });
 

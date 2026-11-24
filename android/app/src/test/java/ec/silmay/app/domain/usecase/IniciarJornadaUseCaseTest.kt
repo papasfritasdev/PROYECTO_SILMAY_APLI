@@ -24,6 +24,8 @@ import org.junit.Test
 
 /** HU-04 CA1/CA4 + HU-18 CA1/CA3/CA4: apertura sin discrecionalidad. */
 class IniciarJornadaUseCaseTest {
+    private var bloqueoCaptura: ec.silmay.app.domain.model.AppMessage? = null
+    private val guardia = ec.silmay.app.domain.seguridad.GuardiaCaptura { bloqueoCaptura }
 
     private val authRepository: AuthRepository = mockk()
     private val dispositivoRepository: DispositivoRepository = mockk()
@@ -44,7 +46,7 @@ class IniciarJornadaUseCaseTest {
         useCase = IniciarJornadaUseCase(
             authRepository, dispositivoRepository, jornadaRepository,
             ObtenerHorometroReferenciaUseCase(jornadaRepository), secuencia,
-            GeneradorUuid { "uuid-1" }, reloj
+            GeneradorUuid { "uuid-1" }, reloj, guardia
         )
     }
 
@@ -147,5 +149,11 @@ class IniciarJornadaUseCaseTest {
         assertEquals(AppMessage.MSG_04, (resultado as AppResult.Error).message)
         assertEquals(listOf(42L), secuencia.liberadas)
         assertEquals(41L, secuencia.actual)
+    }
+
+    @Test
+    fun `HU-17 CA1 - con la sesion offline caducada no se captura (MSG_29)`() = runTest {
+        bloqueoCaptura = AppMessage.MSG_29
+        assertEquals(AppMessage.MSG_29, (useCase(IniciarJornadaParams("EX-01", "frente-1")) as AppResult.Error).message)
     }
 }

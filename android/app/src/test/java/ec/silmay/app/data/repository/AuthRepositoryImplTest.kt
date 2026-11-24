@@ -6,6 +6,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GetTokenResult
+import ec.silmay.app.domain.seguridad.ResultadoRevalidacion
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -114,5 +116,79 @@ class AuthRepositoryImplTest {
 
         assertEquals(Rol.OPERADOR, sesion?.rol)
         assertEquals("cantera-banos", sesion?.zonaAsignada)
+    }
+
+    // ---------------------------------------------------------------- HU-17 CA3: revalidación
+
+    private fun usuarioConToken(token: com.google.android.gms.tasks.Task<GetTokenResult>): FirebaseUser {
+        val user = mockk<FirebaseUser>()
+        every { user.uid } returns "op-1"
+        every { user.getIdToken(true) } returns token
+        every { auth.currentUser } returns user
+        return user
+    }
+
+    private fun tokenConRol(rol: String): com.google.android.gms.tasks.Task<GetTokenResult> {
+        val token = mockk<GetTokenResult>()
+        every { token.claims } returns mapOf("role" to rol)
+        return Tasks.forResult(token)
+    }
+
+    private fun perfilServidor(rol: String, estado: Boolean) {
+        val doc = mockk<DocumentSnapshot>()
+        every { doc.exists() } returns true
+        every { doc.id } returns "op-1"
+        every { doc.getString("email") } returns "operador@silmay.ec"
+        every { doc.getString("nombres") } returns "Carlos Operador"
+        every { doc.getString("cedula") } returns "0922879580"
+        every { doc.getString("zonaAsignada") } returns "cantera-banos"
+        every { doc.getString("rol") } returns rol
+        every { doc.getBoolean("estado") } returns estado
+        every {
+            firestore.collection(AuthRepositoryImpl.COLECCION_USUARIOS).document("op-1").get(Source.SERVER)
+        } returns Tasks.forResult(doc)
+    }
+
+    @Test
+    fun `HU-17 - cuenta vigente con perfil activo en el servidor`() = runTest {
+        usuarioConToken(tokenConRol("operador"))
+        perfilServidor("operador", estado = true)
+        assertEquals(ResultadoRevalidacion.Vigente, repository.revalidarConServidor())
+    }
+
+    @Test
+    fun `HU-17 CA3 - cuenta deshabilitada en Auth o perfil dado de baja es Desactivada`() = runTest {
+        usuarioConToken(Tasks.forException(errorDeUsuario(AuthRepositoryImpl.ERROR_USER_DISABLED)))
+        assertEquals(ResultadoRevalidacion.Desactivada, repository.revalidarConServidor())
+
+        usuarioConToken(tokenConRol("operador"))
+        perfilServidor("operador", estado = false)
+        assertEquals(ResultadoRevalidacion.Desactivada, repository.revalidarConServidor())
+    }
+
+    @Test
+    fun `HU-17 - sesion revocada, rol sin acceso movil o sin usuario exigen login`() = runTest {
+        usuarioConToken(Tasks.forException(errorDeUsuario("ERROR_USER_TOKEN_EXPIRED")))
+        assertEquals(ResultadoRevalidacion.Revocada, repository.revalidarConServidor())
+
+        usuarioConToken(tokenConRol("contador"))
+        perfilServidor("contador", estado = true)
+        assertEquals(ResultadoRevalidacion.Revocada, repository.revalidarConServidor())
+
+        every { auth.currentUser } returns null
+        assertEquals(ResultadoRevalidacion.Revocada, repository.revalidarConServidor())
+    }
+
+    @Test
+    fun `HU-17 - sin red no concluye nada`() = runTest {
+        usuarioConToken(Tasks.forException(mockk<FirebaseNetworkException>(relaxed = true)))
+        assertEquals(ResultadoRevalidacion.SinRed, repository.revalidarConServidor())
+
+        usuarioConToken(tokenConRol("operador"))
+        // FirebaseFirestoreException no se puede instanciar en la JVM (inicializador de Android).
+        every {
+            firestore.collection(AuthRepositoryImpl.COLECCION_USUARIOS).document("op-1").get(Source.SERVER)
+        } returns Tasks.forException(IllegalStateException("Failed to get document from server"))
+        assertEquals(ResultadoRevalidacion.SinRed, repository.revalidarConServidor())
     }
 }

@@ -27,6 +27,8 @@ import java.math.BigDecimal
 
 /** HU-03 + HU-18 CA4/CA5: despacho con precio de catálogo, sin preselecciones. */
 class RegistrarDespachoUseCaseTest {
+    private var bloqueoCaptura: ec.silmay.app.domain.model.AppMessage? = null
+    private val guardia = ec.silmay.app.domain.seguridad.GuardiaCaptura { bloqueoCaptura }
 
     private val authRepository: AuthRepository = mockk()
     private val dispositivoRepository: DispositivoRepository = mockk()
@@ -62,7 +64,7 @@ class RegistrarDespachoUseCaseTest {
         coEvery { despachoRepository.guardarDespacho(capture(guardado)) } returns AppResult.Success("desp-1")
         useCase = RegistrarDespachoUseCase(
             authRepository, dispositivoRepository, jornadaRepository, despachoRepository,
-            catalogoRepository, cierres, secuencia, GeneradorUuid { "desp-1" }, reloj
+            catalogoRepository, cierres, secuencia, GeneradorUuid { "desp-1" }, reloj, guardia
         )
     }
 
@@ -146,5 +148,11 @@ class RegistrarDespachoUseCaseTest {
     fun `HU-19 CA3 - con la caja del dia cerrada no se registra (MSG_28)`() = runTest {
         coEvery { cierres.obtenerCierre(any(), any()) } returns AppResult.Success(mockk())
         assertEquals(AppMessage.MSG_28, (useCase(params()) as AppResult.Error).message)
+    }
+
+    @Test
+    fun `HU-17 CA1 - con la sesion offline caducada no se captura (MSG_29)`() = runTest {
+        bloqueoCaptura = AppMessage.MSG_29
+        assertEquals(AppMessage.MSG_29, (useCase(params()) as AppResult.Error).message)
     }
 }

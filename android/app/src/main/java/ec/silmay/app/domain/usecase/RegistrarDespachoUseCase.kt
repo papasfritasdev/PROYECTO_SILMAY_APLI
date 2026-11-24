@@ -8,6 +8,7 @@ import ec.silmay.app.domain.model.ItemCatalogo
 import ec.silmay.app.domain.model.MetodoCobro
 import ec.silmay.app.domain.model.TipoCatalogo
 import ec.silmay.app.domain.model.UnidadMedida
+import ec.silmay.app.domain.seguridad.GuardiaCaptura
 import ec.silmay.app.domain.repository.AuthRepository
 import ec.silmay.app.domain.repository.CierreCajaRepository
 import ec.silmay.app.domain.repository.CatalogoRepository
@@ -119,7 +120,9 @@ class RegistrarDespachoUseCase(
     private val cierreCajaRepository: CierreCajaRepository,
     private val secuencia: SecuenciaDispositivoRepository,
     private val generadorUuid: GeneradorUuid,
-    private val reloj: RelojConfiable
+    private val reloj: RelojConfiable,
+    /** HU-17 CA1/CA3: sesión caducada o cuenta dada de baja bloquean la captura nueva. */
+    private val guardia: GuardiaCaptura
 ) {
     suspend operator fun invoke(params: RegistrarDespachoParams): AppResult<Despacho> {
         val sesion = authRepository.obtenerSesionActual()
@@ -127,6 +130,7 @@ class RegistrarDespachoUseCase(
         if (!sesion.estado || !sesion.rol.habilitadoEnMovil) {
             return AppResult.Error(AppMessage.MSG_13)
         }
+        guardia.verificar()?.let { return AppResult.Error(it) }
 
         val materialId = params.materialId?.trim().orEmpty()
         val clienteId = params.clienteId?.trim().orEmpty()

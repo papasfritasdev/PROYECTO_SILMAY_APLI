@@ -33,7 +33,13 @@ enum class AppMessage(val codigo: String, val texto: String) {
     MSG_25("MSG-25", "Ya hay una pausa en curso. Reanude el trabajo antes de registrar otra."),
     MSG_26("MSG-26", "La cantidad en viajes debe ser un número entero."),
     MSG_27("MSG-27", "Indique el motivo de la diferencia entre el efectivo contado y el esperado."),
-    MSG_28("MSG-28", "La caja de este día ya fue cerrada. No se pueden registrar más cobros ni gastos con esta fecha.");
+    MSG_28("MSG-28", "La caja de este día ya fue cerrada. No se pueden registrar más cobros ni gastos con esta fecha."),
+    MSG_29("MSG-29", "Su sesión sin conexión caducó. Conéctese a Internet para seguir registrando; sus registros pendientes se seguirán enviando."),
+    MSG_30("MSG-30", "El PIN debe tener de 4 a 6 dígitos y no ser una secuencia simple (como 1111 o 1234)."),
+    MSG_31("MSG-31", "Los PIN ingresados no coinciden."),
+    MSG_32("MSG-32", "PIN incorrecto."),
+    MSG_33("MSG-33", "PIN bloqueado tras 5 intentos fallidos. Inicie sesión con su correo y contraseña (requiere conexión)."),
+    MSG_34("MSG-34", "Por seguridad, inicie sesión con su correo y contraseña (requiere conexión).");
 
     companion object {
         fun desdeCodigo(codigo: String): AppMessage? =

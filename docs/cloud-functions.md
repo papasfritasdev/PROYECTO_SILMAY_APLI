@@ -15,6 +15,7 @@
 | **`gestionarUsuario`** | Invocable (HTTPS callable) | `admin` | Crea/actualiza cuenta en Firebase Auth, asigna el Custom Claim `role`, persiste en colección `usuarios` y genera bitácora en `auditoria`. | RF-05, RNF-08 |
 | **`registrarAuditoria`** | Trigger `onDocumentWritten` en `maquinaria`, `catalogos`, `parametros` | Sistema (Automático) | Captura cambios administrativos y genera una entrada inmutable append-only con `serverTimestamp` en `auditoria`. | RNF-08 |
 | **`registrarRechazo`** | Invocable (HTTPS callable) | Cualquier usuario autenticado | Registra en `auditoria` los rechazos `PERMISSION_DENIED` de las Security Rules informados por los clientes, sin abrir la colección a escrituras de clientes. Agregada en Sprint 2 por acuerdo del equipo. | HU-09 CA3, HT-07, HU-08 CA3 |
+| **`marcarRevisionCuenta`** (`marcarRevisionJornada`, `marcarRevisionDespacho`, `marcarRevisionGasto`, `marcarRevisionCierreCaja`) | Trigger `onCreate` en `jornadas`, `despachos`, `gastos`, `cierresCaja` | Sistema (Automático) | Si el registro llega de una cuenta dada de baja, con la zona cambiada o inexistente, deja una marca en `revisionesCuenta/{coleccion}_{id}` para el contador, sin modificar el registro. Agregada en Sprint 4. | HU-17, D-7 |
 | **`respaldoMensual`** | Tarea cron programada (Pub/Sub) | Sistema (Schedule) | Ejecuta la exportación automatizada de todas las colecciones hacia un bucket seguro en Google Cloud Storage. | RNF-16 |
 
 ---
@@ -45,7 +46,8 @@ Nota: `Timestamp` y `FieldValue` se toman de `firebase-admin/firestore` o se det
 - **Crear:** payload sin `uid`; `password` obligatoria (≥ 8 caracteres con letras y números; símbolos permitidos).
 - **Actualizar / baja lógica / reactivar:** payload con `uid`; `password` opcional. `estado: false` deshabilita la cuenta en Auth y revoca sus refresh tokens (también al cambiar de rol).
 - **Campos obligatorios:** `nombres`, `cedula` (Módulo 10), `telefono` (EC: `09XXXXXXXX`, fijo `0[2-7]XXXXXXX` o `+593…`), `email`, `rol`, `zonaAsignada`, `cargo`.
-- **Persistencia:** perfil en `usuarios/{uid}` + entrada en `auditoria/{uuidV4}` en un único batch atómico (`CREATE` / `UPDATE` con `detalle.antes`, `detalle.despues`, `bajaLogica`, `reactivacion`, `cambioDeRol`).
+- **Persistencia:** perfil en `usuarios/{uid}` + entrada en `auditoria/{uuidV4}` en un único batch atómico (`CREATE` / `UPDATE` con `detalle.antes`, `detalle.despues`, `bajaLogica`, `reactivacion`, `cambioDeRol`, `cambioDeZona`).
+- **Política de baja y zona (Sprint 4, HU-17/D-7):** la baja escribe `usuarios.fechaBaja` (hora del servidor) y la reactivación la elimina. El cambio de `zonaAsignada` escribe `zonaAnterior` y `fechaCambioZona`. Las reglas usan esas fechas para aceptar lo capturado offline antes del cambio.
 
 | Código `HttpsError` | Causa | Mensaje a mostrar en UI |
 | :--- | :--- | :--- |

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ec.silmay.app.R
+import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.UsuarioSesion
 import ec.silmay.app.ui.componentes.BotonPrimario
 import ec.silmay.app.ui.componentes.CampoTexto
@@ -50,7 +51,9 @@ import ec.silmay.app.ui.theme.PaletaSilmay
 fun LoginScreen(
     viewModel: LoginViewModel,
     onLoginSuccess: (UsuarioSesion) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** HU-17: por qué se pide correo y contraseña (PIN bloqueado, sesión revocada…). */
+    aviso: AppMessage? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val focusManager = LocalFocusManager.current
@@ -100,6 +103,7 @@ fun LoginScreen(
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.semantics { heading() }
                 )
+                aviso?.let { MensajeEstado(texto = it.texto, tipo = TipoMensaje.ADVERTENCIA) }
                 CampoTexto(
                     etiqueta = stringResource(R.string.login_correo),
                     valor = uiState.email,

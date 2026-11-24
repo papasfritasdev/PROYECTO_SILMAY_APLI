@@ -6,6 +6,7 @@ import ec.silmay.app.domain.model.CalculadoraJornada
 import ec.silmay.app.domain.model.EstadoJornada
 import ec.silmay.app.domain.model.Jornada
 import ec.silmay.app.domain.model.MotivoRevision
+import ec.silmay.app.domain.seguridad.GuardiaCaptura
 import ec.silmay.app.domain.repository.AuthRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
@@ -46,7 +47,9 @@ class IniciarJornadaUseCase(
     private val obtenerHorometroReferencia: ObtenerHorometroReferenciaUseCase,
     private val secuencia: SecuenciaDispositivoRepository,
     private val generadorUuid: GeneradorUuid,
-    private val reloj: RelojConfiable
+    private val reloj: RelojConfiable,
+    /** HU-17 CA1/CA3: sesión caducada o cuenta dada de baja bloquean la captura nueva. */
+    private val guardia: GuardiaCaptura
 ) {
     companion object {
         /** Diferencia por debajo de la cual el horómetro declarado equivale al de referencia. */
@@ -59,6 +62,7 @@ class IniciarJornadaUseCase(
         if (!sesion.estado || !sesion.rol.habilitadoEnMovil) {
             return AppResult.Error(AppMessage.MSG_13)
         }
+        guardia.verificar()?.let { return AppResult.Error(it) }
         if (params.maquinaId.isBlank() || params.lugarId.isBlank()) {
             return AppResult.Error(AppMessage.MSG_24)
         }

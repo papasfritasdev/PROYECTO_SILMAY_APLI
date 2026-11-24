@@ -26,6 +26,11 @@ import ec.silmay.app.presentation.jornada.AperturaJornadaScreen
 import ec.silmay.app.presentation.jornada.JornadaEnCursoScreen
 import ec.silmay.app.presentation.jornada.JornadaViewModel
 import ec.silmay.app.presentation.login.LoginScreen
+import ec.silmay.app.presentation.pin.DesenlacePin
+import ec.silmay.app.presentation.pin.ModoPin
+import ec.silmay.app.presentation.pin.PinScreen
+import ec.silmay.app.presentation.pin.PinViewModel
+import ec.silmay.app.presentation.sesion.CuentaDesactivadaScreen
 import ec.silmay.app.presentation.login.LoginViewModel
 import ec.silmay.app.presentation.menu.MenuPrincipalScreen
 import ec.silmay.app.presentation.sesion.SesionUiState
@@ -40,6 +45,18 @@ object Rutas {
     const val DESPACHO = "despacho"
     const val GASTOS = "gastos"
     const val CAJA = "caja"
+    const val PIN = "pin"
+    const val PIN_CREAR = "pin-crear"
+    const val DESACTIVADA = "cuenta-desactivada"
+
+    /** Ruta raíz que corresponde a cada estado de la sesión (HU-17). */
+    fun deSesion(estado: SesionUiState): String = when (estado) {
+        is SesionUiState.Autenticada -> MENU
+        is SesionUiState.SolicitarPin -> PIN
+        is SesionUiState.ConfigurarPin -> PIN_CREAR
+        is SesionUiState.CuentaDesactivada -> DESACTIVADA
+        else -> LOGIN
+    }
 }
 
 /**
@@ -60,10 +77,10 @@ fun SilmayNavHost(
         return
     }
 
-    val rutaInicial = if (estado is SesionUiState.Autenticada) Rutas.MENU else Rutas.LOGIN
+    val rutaInicial = Rutas.deSesion(estado)
 
     LaunchedEffect(estado) {
-        val destino = if (estado is SesionUiState.Autenticada) Rutas.MENU else Rutas.LOGIN
+        val destino = Rutas.deSesion(estado)
         if (navController.currentDestination?.route != destino) {
             navController.navigate(destino) {
                 popUpTo(navController.graph.id) { inclusive = true }
@@ -75,7 +92,7 @@ fun SilmayNavHost(
     // Barra de sincronización común a todas las pantallas de la sesión (HU-08, HU-20).
     val esOnline by sesionViewModel.esOnline.collectAsState()
     val estadoSync by sesionViewModel.estadoSincronizacion.collectAsState()
-    val datosBarra = if (estado is SesionUiState.Autenticada) {
+    val datosBarra = if (estado is SesionUiState.Autenticada || estado is SesionUiState.CuentaDesactivada) {
         DatosBarraSincronizacion(esOnline, estadoSync, sesionViewModel::forzarSincronizacion)
     } else {
         null
@@ -98,7 +115,45 @@ private fun GrafoSilmay(
             val loginViewModel: LoginViewModel = hiltViewModel()
             LoginScreen(
                 viewModel = loginViewModel,
-                onLoginSuccess = sesionViewModel::onLoginExitoso
+                onLoginSuccess = sesionViewModel::onLoginExitoso,
+                aviso = (estado as? SesionUiState.RequiereContrasena)?.aviso
+            )
+        }
+        composable(Rutas.PIN) {
+            val pinEstado = estado as? SesionUiState.SolicitarPin
+            if (pinEstado != null) {
+                val pinViewModel: PinViewModel = hiltViewModel()
+                PinScreen(
+                    viewModel = pinViewModel,
+                    modo = ModoPin.INGRESAR,
+                    nombreUsuario = pinEstado.sesion.nombres,
+                    intentosRestantes = pinEstado.intentosRestantes,
+                    onDesenlace = { d ->
+                        if (d == DesenlacePin.BLOQUEADO) sesionViewModel.onPinBloqueado() else sesionViewModel.onPinCorrecto()
+                    },
+                    onUsarContrasena = sesionViewModel::onUsarContrasena
+                )
+            }
+        }
+        composable(Rutas.PIN_CREAR) {
+            val crear = estado as? SesionUiState.ConfigurarPin
+            if (crear != null) {
+                val pinViewModel: PinViewModel = hiltViewModel()
+                PinScreen(
+                    viewModel = pinViewModel,
+                    modo = ModoPin.CREAR,
+                    nombreUsuario = crear.sesion.nombres,
+                    intentosRestantes = null,
+                    onDesenlace = { sesionViewModel.onPinConfigurado() },
+                    onUsarContrasena = {}
+                )
+            }
+        }
+        composable(Rutas.DESACTIVADA) {
+            val estadoSync by sesionViewModel.estadoSincronizacion.collectAsState()
+            CuentaDesactivadaScreen(
+                pendientes = estadoSync.pendientes,
+                onIniciarSesion = sesionViewModel::onUsarContrasena
             )
         }
         composable(Rutas.MENU) {

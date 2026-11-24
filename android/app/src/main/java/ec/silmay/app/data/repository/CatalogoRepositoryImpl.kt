@@ -61,7 +61,9 @@ class CatalogoRepositoryImpl @Inject constructor(
         val doc = firestore.collection("parametros").document("sistema").get(Source.CACHE).await()
         ParametrosSistema(
             toleranciaHorometroHoras = doc.getDouble("toleranciaHorometroHoras")?.takeIf { it > 0.0 }
-                ?: ParametrosSistema.TOLERANCIA_HOROMETRO_POR_DEFECTO
+                ?: ParametrosSistema.TOLERANCIA_HOROMETRO_POR_DEFECTO,
+            horasCaducidadSesionOffline = doc.getLong("horasCaducidadSesionOffline")?.takeIf { it in 1L..720L }
+                ?: ParametrosSistema.HORAS_CADUCIDAD_POR_DEFECTO
         )
     } catch (e: CancellationException) {
         throw e

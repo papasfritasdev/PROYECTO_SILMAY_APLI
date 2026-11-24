@@ -31,6 +31,11 @@ import ec.silmay.app.data.sync.ProgramadorSincronizacionWorkManager
 import ec.silmay.app.data.sync.GeneradorUuidV4
 import ec.silmay.app.data.sync.RelojSistema
 import ec.silmay.app.data.sync.TareasAlConectar
+import ec.silmay.app.data.seguridad.AlmacenSesionKeystore
+import ec.silmay.app.data.seguridad.CifradorKeystore
+import ec.silmay.app.data.seguridad.ProtectorPinPbkdf2
+import ec.silmay.app.domain.seguridad.GestorSesionSegura
+import ec.silmay.app.domain.seguridad.ResultadoRevalidacion
 import ec.silmay.app.data.tiempo.RelojConfiableAndroid
 import ec.silmay.app.domain.repository.AuditoriaRechazosRepository
 import ec.silmay.app.domain.repository.AuthRepository
@@ -196,7 +201,9 @@ object SyncModule {
         auth: FirebaseAuth,
         networkMonitor: NetworkMonitor,
         reloj: RelojConfiableAndroid,
-        catalogoRepository: CatalogoRepository
+        catalogoRepository: CatalogoRepository,
+        authRepository: AuthRepository,
+        gestorSesion: GestorSesionSegura
     ): TareasAlConectar = TareasAlConectar(
         auth = auth,
         networkMonitor = networkMonitor,
@@ -207,7 +214,29 @@ object SyncModule {
         },
         registrarAnclaHora = reloj::registrarAncla,
         actualizarCatalogos = catalogoRepository::actualizarDesdeServidor,
+        // HU-17 CA1/CA3: con red, el servidor confirma (o no) que la cuenta sigue vigente.
+        revalidarSesion = { uid -> gestorSesion.aplicarRevalidacion(uid, authRepository.revalidarConServidor()) },
+        // Sin código de error conocido se exige el login con red; un logout voluntario ya borró el estado.
+        alPerderSesion = { uid -> gestorSesion.aplicarRevalidacion(uid, ResultadoRevalidacion.Revocada) },
         relojMonotonicoMs = SystemClock::elapsedRealtime
+    )
+
+    // ------------------------------------------------------------ HU-17: sesión offline segura
+
+    @Provides
+    @Singleton
+    fun provideGestorSesionSegura(
+        @ApplicationContext context: Context,
+        catalogoRepository: CatalogoRepository,
+        reloj: RelojConfiable
+    ): GestorSesionSegura = GestorSesionSegura(
+        AlmacenSesionKeystore(
+            context.getSharedPreferences(AlmacenSesionKeystore.ARCHIVO, Context.MODE_PRIVATE),
+            CifradorKeystore()
+        ),
+        ProtectorPinPbkdf2(),
+        catalogoRepository,
+        reloj
     )
 
     @Provides
@@ -223,10 +252,11 @@ object SyncModule {
         jornadaRepository: JornadaRepository,
         obtenerHorometroReferencia: ObtenerHorometroReferenciaUseCase,
         secuencia: SecuenciaDispositivoRepository,
-        reloj: RelojConfiable
+        reloj: RelojConfiable,
+        gestorSesion: GestorSesionSegura
     ): IniciarJornadaUseCase = IniciarJornadaUseCase(
         authRepository, dispositivoRepository, jornadaRepository, obtenerHorometroReferencia,
-        secuencia, GeneradorUuidV4(), reloj
+        secuencia, GeneradorUuidV4(), reloj, gestorSesion
     )
 
     @Provides
@@ -264,10 +294,11 @@ object SyncModule {
         catalogoRepository: CatalogoRepository,
         cierreCajaRepository: CierreCajaRepository,
         secuencia: SecuenciaDispositivoRepository,
-        reloj: RelojConfiable
+        reloj: RelojConfiable,
+        gestorSesion: GestorSesionSegura
     ): RegistrarDespachoUseCase = RegistrarDespachoUseCase(
         authRepository, dispositivoRepository, jornadaRepository, despachoRepository,
-        catalogoRepository, cierreCajaRepository, secuencia, GeneradorUuidV4(), reloj
+        catalogoRepository, cierreCajaRepository, secuencia, GeneradorUuidV4(), reloj, gestorSesion
     )
 
     // ------------------------------------------------------------ HU-06: gastos diarios
@@ -287,9 +318,11 @@ object SyncModule {
         gastoRepository: GastoRepository,
         cierreCajaRepository: CierreCajaRepository,
         secuencia: SecuenciaDispositivoRepository,
-        reloj: RelojConfiable
+        reloj: RelojConfiable,
+        gestorSesion: GestorSesionSegura
     ): RegistrarGastoUseCase = RegistrarGastoUseCase(
-        authRepository, dispositivoRepository, gastoRepository, cierreCajaRepository, secuencia, GeneradorUuidV4(), reloj
+        authRepository, dispositivoRepository, gastoRepository, cierreCajaRepository, secuencia, GeneradorUuidV4(), reloj,
+        gestorSesion
     )
 
     // ------------------------------------------------------------ HU-19: cierre de caja
@@ -326,8 +359,10 @@ object SyncModule {
         cierreCajaRepository: CierreCajaRepository,
         cuadre: CuadreCaja,
         secuencia: SecuenciaDispositivoRepository,
-        reloj: RelojConfiable
+        reloj: RelojConfiable,
+        gestorSesion: GestorSesionSegura
     ): CerrarCajaUseCase = CerrarCajaUseCase(
-        authRepository, dispositivoRepository, cierreCajaRepository, cuadre, secuencia, GeneradorUuidV4(), reloj
+        authRepository, dispositivoRepository, cierreCajaRepository, cuadre, secuencia, GeneradorUuidV4(), reloj,
+        gestorSesion
     )
 }

@@ -6,6 +6,7 @@ import ec.silmay.app.domain.model.EstadoValidacion
 import ec.silmay.app.domain.model.Gasto
 import ec.silmay.app.domain.model.MetodoCobro
 import ec.silmay.app.domain.model.RubroGasto
+import ec.silmay.app.domain.seguridad.GuardiaCaptura
 import ec.silmay.app.domain.repository.AuthRepository
 import ec.silmay.app.domain.repository.CierreCajaRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
@@ -46,7 +47,9 @@ class RegistrarGastoUseCase(
     private val cierreCajaRepository: CierreCajaRepository,
     private val secuencia: SecuenciaDispositivoRepository,
     private val generadorUuid: GeneradorUuid,
-    private val reloj: RelojConfiable
+    private val reloj: RelojConfiable,
+    /** HU-17 CA1/CA3: sesión caducada o cuenta dada de baja bloquean la captura nueva. */
+    private val guardia: GuardiaCaptura
 ) {
     suspend operator fun invoke(params: RegistrarGastoParams): AppResult<Gasto> {
         val sesion = authRepository.obtenerSesionActual()
@@ -54,6 +57,7 @@ class RegistrarGastoUseCase(
         if (!sesion.estado || !sesion.rol.habilitadoEnMovil) {
             return AppResult.Error(AppMessage.MSG_13)
         }
+        guardia.verificar()?.let { return AppResult.Error(it) }
 
         val rubro = params.rubro
         val comprobante = params.numeroComprobante?.trim().orEmpty()

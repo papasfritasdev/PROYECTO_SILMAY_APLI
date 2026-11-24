@@ -102,9 +102,35 @@ service cloud.firestore {
       return incoming().uuid == docId
         && incoming().userId == request.auth.uid
         && nonEmptyString(incoming().deviceId)
-        && incoming().zona == myZona()
+        && zonaDeCapturaValida()
         && incoming().createdAtClient is timestamp
         && incoming().syncedAtServer == request.time;
+    }
+
+    // HU-17 / D-7: lo capturado offline antes de un cambio de zona se acepta con la zona
+    // anterior (gestionarUsuario guarda zonaAnterior y fechaCambioZona).
+    function zonaDeCapturaValida() {
+      return incoming().zona == myZona()
+        || (get(userPath()).data.get('zonaAnterior', null) == incoming().zona
+          && get(userPath()).data.get('fechaCambioZona', null) is timestamp
+          && incoming().createdAtClient is timestamp
+          && incoming().createdAtClient < get(userPath()).data.fechaCambioZona);
+    }
+
+    // HU-17 / D-7: una cuenta dada de baja aún puede subir, mientras su token siga vigente,
+    // lo que capturó antes de la baja. `marcarRevisionCuenta` lo deja marcado para revisión.
+    function capturaPreviaABaja() {
+      return isSignedIn() && exists(userPath())
+        && get(userPath()).data.estado == false
+        && role() in ['operador', 'supervisor']
+        && get(userPath()).data.get('fechaBaja', null) is timestamp
+        && incoming().createdAtClient is timestamp
+        && incoming().createdAtClient < get(userPath()).data.fechaBaja;
+    }
+
+    // Creación de registros operativos desde el móvil.
+    function puedeCapturar() {
+      return isMobileRole() || capturaPreviaABaja();
     }
 
     // Correlativo del dispositivo (HU-18 CA4) y evidencia de la hora del evento (CA3).
@@ -138,8 +164,17 @@ service cloud.firestore {
     // Lectura de registros operativos: titular, supervisor de su zona, contador y admin.
     function canReadOperational() {
       return isBackOffice()
-        || (isMobileRole() && existing().userId == request.auth.uid)
+        || esTitularMovil()
         || (isSupervisor() && existing().zona == myZona());
+    }
+
+    // El titular lee sus propios registros aunque su cuenta esté de baja (HU-17 CA3): el móvil
+    // confirma así lo que subió antes de la baja y no lo toma por rechazado. Solo con un token
+    // aún vigente (Auth deshabilita la cuenta y revoca las sesiones al darla de baja).
+    function esTitularMovil() {
+      return isSignedIn()
+        && role() in ['operador', 'supervisor']
+        && existing().userId == request.auth.uid;
     }
 
     // -------------------------------------------------------------------------
@@ -250,7 +285,7 @@ service cloud.firestore {
     match /jornadas/{jornadaId} {
       allow read: if canReadOperational();
 
-      allow create: if isMobileRole()
+      allow create: if puedeCapturar()
         && validControlOnCreate(jornadaId)
         && validJornadaShape(incoming())
         && validJornadaState(incoming())
@@ -305,7 +340,7 @@ service cloud.firestore {
     match /despachos/{despachoId} {
       allow read: if canReadOperational();
 
-      allow create: if isMobileRole()
+      allow create: if puedeCapturar()
         && validControlOnCreate(despachoId)
         && incoming().keys().hasAll(despachoKeys())
         && incoming().keys().hasOnly(despachoKeys())
@@ -342,7 +377,7 @@ service cloud.firestore {
     match /gastos/{gastoId} {
       allow read: if canReadOperational();
 
-      allow create: if isMobileRole()
+      allow create: if puedeCapturar()
         && validControlOnCreate(gastoId)
         && incoming().keys().hasAll(gastoKeys())
         && incoming().keys().hasOnly(gastoKeys())
@@ -536,9 +571,15 @@ service cloud.firestore {
       allow create, update: if isAdmin()
         && parametroId == 'sistema'
         && incoming().keys().hasAll(['umbralProximoMantenimiento', 'zonaHoraria'])
-        && incoming().keys().hasOnly(['umbralProximoMantenimiento', 'zonaHoraria', 'toleranciaHorometroHoras'])
+        && incoming().keys().hasOnly(['umbralProximoMantenimiento', 'zonaHoraria', 'toleranciaHorometroHoras',
+          'horasCaducidadSesionOffline'])
         // HU-18 CA2: margen de coherencia Δ horómetro vs horas (opcional, por defecto 1 h).
         && (!('toleranciaHorometroHoras' in incoming()) || positive(incoming().toleranciaHorometroHoras))
+        // HU-17 CA1 (D-5): horas sin validar con el servidor antes de bloquear la captura (72 por defecto).
+        && (!('horasCaducidadSesionOffline' in incoming())
+          || (incoming().horasCaducidadSesionOffline is int
+            && incoming().horasCaducidadSesionOffline >= 1
+            && incoming().horasCaducidadSesionOffline <= 720))
         && incoming().umbralProximoMantenimiento is number
         && incoming().umbralProximoMantenimiento >= 0
         && incoming().umbralProximoMantenimiento <= 1
@@ -591,7 +632,7 @@ service cloud.firestore {
     match /cierresCaja/{cierreId} {
       allow read: if canReadOperational();
 
-      allow create: if isMobileRole()
+      allow create: if puedeCapturar()
         && validControlOnCreate(cierreId)
         && incoming().keys().hasAll(cierreKeys())
         && incoming().keys().hasOnly(cierreKeys())
@@ -603,6 +644,15 @@ service cloud.firestore {
       // El cierre es inmutable desde el móvil; el contador lo valida (Sprint 5, HU-13).
       allow update: if isIdempotentRetry() || isValidValidationUpdate();
       allow delete: if false;
+    }
+
+    // =========================================================================
+    // 2.14 revisionesCuenta — registros subidos por una cuenta dada de baja o con la
+    // zona cambiada (HU-17, D-7). Los escribe solo marcarRevisionCuenta (Admin SDK).
+    // =========================================================================
+    match /revisionesCuenta/{revisionId} {
+      allow read: if isBackOffice();
+      allow write: if false;
     }
 
     // =========================================================================

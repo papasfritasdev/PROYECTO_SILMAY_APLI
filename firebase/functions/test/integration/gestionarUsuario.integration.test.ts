@@ -192,6 +192,35 @@ describe("gestionarUsuario — integración con emuladores (HU-02)", () => {
     expect((await admin.auth().getUser(uid)).disabled).toBe(false);
   });
 
+  it("HU-17 / D-7: la baja registra fechaBaja y la reactivación la elimina", async () => {
+    const { uid } = await wrapped(base(), contextoAdmin);
+    const ref = admin.firestore().doc(`usuarios/${uid}`);
+    expect((await ref.get()).data()?.fechaBaja).toBeUndefined();
+
+    await wrapped(base({ uid, estado: false, password: undefined }), contextoAdmin);
+    const fechaBaja = (await ref.get()).data()?.fechaBaja;
+    expect(typeof fechaBaja?.toMillis).toBe("function");
+    expect(Math.abs(fechaBaja.toMillis() - Date.now())).toBeLessThan(60_000);
+
+    await wrapped(base({ uid, estado: true, password: undefined }), contextoAdmin);
+    expect((await ref.get()).data()?.fechaBaja).toBeUndefined();
+  });
+
+  it("HU-17 / D-7: el cambio de zona guarda la zona anterior y su fecha", async () => {
+    const { uid } = await wrapped(base(), contextoAdmin);
+    const ref = admin.firestore().doc(`usuarios/${uid}`);
+
+    await wrapped(base({ uid, zonaAsignada: "zona-norte", password: undefined }), contextoAdmin);
+    const perfil = (await ref.get()).data();
+    expect(perfil?.zonaAsignada).toBe("zona-norte");
+    expect(perfil?.zonaAnterior).toBe("cantera-banos");
+    expect(typeof perfil?.fechaCambioZona?.toMillis).toBe("function");
+
+    // Una edición sin cambio de zona conserva el último cambio registrado.
+    await wrapped(base({ uid, zonaAsignada: "zona-norte", cargo: "Supervisor", password: undefined }), contextoAdmin);
+    expect((await ref.get()).data()?.zonaAnterior).toBe("cantera-banos");
+  });
+
   it("el cambio de rol actualiza el Custom Claim", async () => {
     const { uid } = await wrapped(base(), contextoAdmin);
 

@@ -1,12 +1,12 @@
 # Informe de Relevo Técnico — Sprint 4: Control sistémico, rendición de cuentas y sincronización en segundo plano
 
-> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–6 de 9 completadas.**
+> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–7 de 9 completadas.**
 
 - **Período:** 11/12/2026 – 24/12/2026 (trabajo iniciado el 24/11/2026)
 - **Desarrollador responsable:** Alejandro (`AlejandroR9AlphaCore`) con Claude Code; revisión y merge: Bryan (`papasfritasdev`)
 - **Asistente IA utilizado:** Claude Code (Opus 5.5)
 - **Puntos:** 42 comprometidos (sobre una capacidad de ~25, aceptado por el usuario). Fuente: `docs/sprints-handover/revision-sprint-03.md` §10.
-- **Puntos completados:** 29 / 42 (HU-20 suma 8 al cerrar la Fase 8)
+- **Puntos completados:** 34 / 42 (HU-20 suma 8 al cerrar la Fase 8)
 
 ---
 
@@ -20,7 +20,7 @@
 | 4 | HU-18 | Control sistémico de la captura | 13 | ✅ Completada | `feature/sp4-control-sistemico` |
 | 5 | HU-06 | Gastos diarios | 3 | ✅ Completada | `feature/sp4-gastos` |
 | 6 | HU-19 | Cierre de caja diario | 5 | ✅ Completada | `feature/sp4-cierre-caja` |
-| 7 | HU-17 | Sesión offline segura | 5 | Pendiente | `feature/sp4-sesion-segura` |
+| 7 | HU-17 | Sesión offline segura | 5 | ✅ Completada | `feature/sp4-sesion-segura` |
 | 8 | HU-20b | Rediseño de móvil y web | 8 | Pendiente | `feature/sp4-rediseno-ux` |
 | 9 | — | Auditoría total del sprint | — | Pendiente | — |
 
@@ -170,6 +170,32 @@
 - **Mensajes:** MSG-27 y MSG-28, pendientes de aprobación (D-8).
 - **Docs:** `firebase-schema.md` §2.13.
 
+### Fase 7: HU-17 (sesión offline segura)
+- **Dominio** (`domain/seguridad`, puro Kotlin, 100 % de líneas cubiertas salvo una):
+  - `EstadoSesionLocal`, `AlmacenSesionSegura`, `ProtectorPin`, `GuardiaCaptura` y `PoliticaPin` (4–6 dígitos, sin "1111"/"1234"/"9876", 5 intentos).
+  - `GestorSesionSegura`:
+    - Acceso al reabrir: PIN, contraseña o cuenta deshabilitada.
+    - Login exitoso, definición y verificación del PIN (comparación en tiempo constante y PBKDF2 fuera del hilo principal).
+    - Revalidación con el servidor.
+    - Caducidad parametrizable, que detecta el reloj atrasado.
+- **Guardia de captura:** `IniciarJornada`, `RegistrarDespacho`, `RegistrarGasto` y `CerrarCaja` reciben `GuardiaCaptura`. Con la sesión caducada responden MSG-29; con la cuenta de baja, MSG-03; con la sesión revocada, MSG-34. Cerrar una jornada abierta y sincronizar siguen permitidos.
+- **Datos:**
+  - `ProtectorPinPbkdf2`: PBKDF2-HMAC-SHA256, 120 000 iteraciones, sal de 16 bytes.
+  - `CifradorKeystore`: AES-256-GCM con clave en el Android Keystore.
+  - `AlmacenSesionKeystore`: estado entero cifrado; un archivo alterado se descarta y exige login.
+  - `AuthRepository.revalidarConServidor()`: token forzado y perfil `Source.SERVER`, con resultado Vigente, Desactivada, Revocada o SinRed.
+  - `TareasAlConectar` revalida **antes** del ancla de hora y avisa si el SDK pierde la sesión.
+- **Presentación:**
+  - `SesionViewModel` con los estados `SolicitarPin`, `ConfigurarPin`, `RequiereContrasena(aviso)` y `CuentaDesactivada(uid)`.
+  - `PinScreen` con teclado propio de 64 dp; `CuentaDesactivadaScreen` sin "Cerrar sesión", para conservar los pendientes.
+  - Aviso en el login y rutas `pin`, `pin-crear` y `cuenta-desactivada`.
+- **Servidor (D-7):**
+  - `gestionarUsuario` escribe `fechaBaja` (y la elimina al reactivar), y `zonaAnterior` + `fechaCambioZona`.
+  - Reglas: `puedeCapturar()` = cuenta activa **o** captura previa a la baja; `zonaDeCapturaValida()` acepta la zona anterior para lo previo al cambio. El titular lee sus registros aunque esté de baja, para evitar falsos rechazos. Parámetro `horasCaducidadSesionOffline` (entero 1–720).
+  - Disparadores `marcarRevisionCuenta` (4 colecciones) → `revisionesCuenta/{coleccion}_{id}`, sin modificar el registro.
+- **Mensajes:** MSG-29 a MSG-34, pendientes de aprobación (D-8).
+- **Docs:** `firebase-schema` §2.1, §2.11 y §2.14; `sync-protocol` §5; `cloud-functions`; `messages-catalog`.
+
 ---
 
 ## 3. Contratos de datos y esquema Firestore
@@ -297,6 +323,29 @@
 - La unicidad "un cierre por usuario y día" se garantiza en el dispositivo, como la jornada única. Dos teléfonos del mismo operador podrían cerrar el mismo día; la web lo detectará en el Sprint 5.
 - Las reglas no pueden impedir un despacho con fecha de un día ya cerrado (los IDs son UUID). La app lo bloquea y el contador ve los movimientos posteriores al cierre.
 
+### Fase 7 (24/11/2026)
+
+| Verificación | Resultado |
+| :--- | :--- |
+| Android unit | **289/289** (+34: gestor, PBKDF2 con el vector de RFC 7914, PIN, sesión, revalidación, guardia en 4 casos de uso) |
+| Cobertura del dominio | **97,4 %** de líneas (`domain.seguridad` 93/94) |
+| Instrumentadas | **19/19** (+4: almacén cifrado con el Keystore real; no deja nada en claro y detecta alteraciones) |
+| Reglas | **98/98** (+6: baja, cambio de zona, lectura del titular, parámetro) |
+| Functions unit / integración | **60/60** / **22/22** (`marcarRevisionCuenta`; `fechaBaja` y `zonaAnterior` en `gestionarUsuario`) |
+| Recorrido en el AVD | Login → PIN trivial rechazado (MSG-30) → confirmación distinta (MSG-31) → PIN creado → reapertura con PIN → fallos con intentos restantes, que **persisten entre reinicios** → quinto fallo → login con MSG-33 → gasto **sin red** → **baja en el servidor** → red de vuelta → el gasto previo a la baja es **aceptado** y queda en `revisionesCuenta` (motivo `baja`), sin falso rechazo → al reabrir: MSG-03, captura bloqueada, "Todos sus registros ya fueron enviados" → login aún deshabilitado: MSG-03 → reactivación → login → PIN nuevo → menú |
+
+**Hallazgos de la auditoría corregidos antes del commit:**
+1. **Con la cuenta deshabilitada, al reabrir se veía un login vacío, sin MSG-03.** El primer token forzado, que era el del ancla de hora, recibía `USER_DISABLED` y Firebase cerraba la sesión del SDK antes de la revalidación. Ahora se revalida primero. Además, si el SDK pierde la sesión sin un logout voluntario, el estado local cifrado decide la pantalla: MSG-03 o MSG-34.
+2. **El gasto aceptado de una cuenta recién dada de baja aparecía como "rechazado".** El conciliador lo verifica leyéndolo, y las reglas solo dejaban leer a cuentas activas. Es la deuda heredada anotada en la Fase 1. Se resolvió con `esTitularMovil()`: el titular lee sus registros, solo con un token aún vigente.
+3. **Carrera al arrancar:** una baja informada mientras se resolvía la pantalla inicial se ignoraba. Ahora se reaplica el último estado local.
+4. **`marcarRevisionCuenta` no modifica el registro marcado:** escribir en el documento habría roto los reintentos idempotentes del móvil (`isIdempotentRetry`).
+
+**Limitaciones:**
+- La revalidación ocurre al iniciar sesión, al reabrir la app o al recuperar la red, como máximo cada 10 min. Una baja se detecta en ese plazo.
+- La caducidad CA1 se verificó con pruebas unitarias del reloj: esperar 72 h en el AVD no es viable. Usa la hora confiable de HU-18, y con el reloj del equipo atrasado bloquea.
+- Lo capturado **después** de la baja, o con el token ya vencido, no puede subir: las reglas lo rechazan o el SDK no tiene credenciales. Queda en el equipo, que la pantalla pide entregar a la administración. Una reactivación temporal permite enviarlo y queda marcado en `revisionesCuenta`.
+- Si otro usuario inicia sesión en el mismo equipo, el estado local de la cuenta anterior se reemplaza. Sus escrituras pendientes siguen en la cola del SDK de esa cuenta.
+
 ---
 
 ## 5. Puntos de integración y advertencias
@@ -308,6 +357,8 @@
 - Los campos numéricos guardan siempre punto decimal: los ViewModels pueden seguir usando `toDoubleOrNull()`.
 - `maquinaria.horometroActual` ya avanza con cada cierre procesado: HU-18 puede usarlo como horómetro de referencia (junto con el último cierre local aún no sincronizado).
 - Para leer el resultado del control en el servidor, usar `jornadas.validacionServidor` (la web lo mostrará en el Sprint 5).
+- Todo caso de uso que **cree** un registro operativo debe recibir `GuardiaCaptura` (en producción, `GestorSesionSegura`) y consultarla tras validar la sesión (HU-17).
+- Las pruebas de reglas que ejecutan `vitest -c vitest.rules.config.ts` contra un emulador ya levantado **borran sus datos** (`clearFirestore`): hay que volver a sembrar antes del recorrido en el AVD.
 - Todo registro operativo nuevo (p. ej. gastos en la Fase 5, cierres de caja en la Fase 6) debe llevar `secuenciaDispositivo` (`SecuenciaDispositivoRepository.reservar()`, que se libera si el guardado falla) y `controlTiempo` (`RelojConfiable.marcar()`). La hora del evento nunca se digita.
 
 ---
