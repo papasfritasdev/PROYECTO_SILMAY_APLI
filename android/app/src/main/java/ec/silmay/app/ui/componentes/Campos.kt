@@ -246,9 +246,14 @@ fun CampoCalculado(
     modifier: Modifier = Modifier,
     unidad: String? = null,
     /** Solo el candado, sin la leyenda (espacios angostos como diálogos); se sigue anunciando. */
-    compacto: Boolean = false
+    compacto: Boolean = false,
+    /**
+     * Valor declarado por el operador (no calculado), mostrado en modo lectura: sin candado y
+     * con la leyenda "Declarado por el operador", para no atribuirle al sistema lo que no calculó.
+     */
+    declarado: Boolean = false
 ) {
-    val leyenda = stringResource(R.string.campo_calculado)
+    val leyenda = stringResource(if (declarado) R.string.campo_declarado else R.string.campo_calculado)
     val textoValor = if (unidad != null) "$valor $unidad" else valor
     Surface(
         modifier = modifier
@@ -269,7 +274,7 @@ fun CampoCalculado(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Icon(
-                    painterResource(R.drawable.ic_ms_lock),
+                    painterResource(if (declarado) R.drawable.ic_ms_person else R.drawable.ic_ms_lock),
                     contentDescription = null,
                     tint = PaletaSilmay.Pizarra600,
                     modifier = Modifier.size(20.dp)

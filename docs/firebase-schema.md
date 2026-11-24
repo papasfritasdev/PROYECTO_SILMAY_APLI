@@ -207,3 +207,18 @@ Para garantizar que las consultas web reactivas y los filtros multicriterio no f
 3. **`despachos`:** `clienteId` (ASC), `fechaHora` (DESC)
 4. **`gastos`:** `rubro` (ASC), `fechaHora` (DESC)
 5. **`jornadas`:** `maquinaId` (ASC), `horaInicio` (DESC)
+
+### 2.13 Colección `cierresCaja` (Sprint 4, HU-19)
+Cierre de caja diario del operador (rendición de cuentas). UUID v4 de cliente con `set()`; inmutable desde el móvil; el contador lo valida (Sprint 5, HU-13).
+- `fecha` (string `AAAA-MM-DD`): día operativo en America/Guayaquil.
+- `saldoInicialUSD` (number ≥ 0): `saldoFinalUSD` del cierre anterior del usuario (0 si no hay), calculado por el sistema.
+- `cobradoEfectivoUSD`, `cobradoTransferenciaUSD`, `cobradoCreditoUSD` (number ≥ 0): despachos del día por `metodoCobro`.
+- `gastosEfectivoUSD`, `gastosTransferenciaUSD`, `gastosCreditoUSD` (number ≥ 0): gastos del día por `metodoPago`.
+- `cantidadDespachos`, `cantidadGastos` (integer) y `despachosIds`, `gastosIds` (array): registros que se cuadraron (el tamaño de cada lista debe igualar su cantidad).
+- `efectivoEsperadoUSD` = `saldoInicialUSD + cobradoEfectivoUSD − gastosEfectivoUSD`.
+- `efectivoContadoUSD` (number ≥ 0, **declarado** por el operador) y `diferenciaUSD` = contado − esperado.
+- `motivoDiferencia` (string | null): obligatorio si `|diferenciaUSD| ≥ 0,01` (MSG-27).
+- `entregadoUSD` (number, 0 ≤ entregado ≤ contado, **declarado**) y `saldoFinalUSD` = contado − entregado.
+- Campos de validación contable (`estadoValidacion`, `validadoPor`, `fechaValidacion`, `comentarioValidacion`), control sistémico (`secuenciaDispositivo`, `controlTiempo`) y campos de control (`uuid`, `createdAtClient`, `syncedAtServer`, `userId`, `deviceId`, `zona`, `revisionCliente`).
+- Las Security Rules verifican toda la aritmética (±0,005). Con la caja del día cerrada, la app no registra más despachos ni gastos con esa fecha (MSG-28).
+

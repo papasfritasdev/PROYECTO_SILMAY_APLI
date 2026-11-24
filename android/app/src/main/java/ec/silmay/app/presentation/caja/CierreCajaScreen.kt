@@ -24,8 +24,6 @@ import ec.silmay.app.ui.componentes.CampoCalculado
 import ec.silmay.app.ui.componentes.CampoNumerico
 import ec.silmay.app.ui.componentes.CampoTexto
 import ec.silmay.app.ui.componentes.DialogoConfirmacion
-import ec.silmay.app.ui.componentes.EstadoRegistro
-import ec.silmay.app.ui.componentes.EtiquetaEstado
 import ec.silmay.app.ui.componentes.IconosSilmay
 import ec.silmay.app.ui.componentes.IndicadorCarga
 import ec.silmay.app.ui.componentes.MensajeEstado
@@ -137,7 +135,7 @@ fun CierreCajaScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CampoCalculado(stringResource(R.string.caja_esperado), usd(estado.resumen.efectivoEsperado), compacto = true)
-                CampoCalculado(stringResource(R.string.caja_contado), usd(contado), compacto = true)
+                CampoCalculado(stringResource(R.string.caja_contado), usd(contado), compacto = true, declarado = true)
                 e.diferencia?.let { CampoCalculado(stringResource(R.string.caja_diferencia), usd(it), compacto = true) }
                 CampoCalculado(stringResource(R.string.caja_saldo_final), usd(contado - entregado), compacto = true)
                 Text(stringResource(R.string.caja_irreversible), style = MaterialTheme.typography.bodyMedium, color = PaletaSilmay.Pizarra600)
@@ -151,16 +149,18 @@ private fun Registrado(resumen: ResumenCaja) {
     val t = resumen.totales
     TarjetaSeccion(titulo = stringResource(R.string.caja_registrado)) {
         Text(
-            stringResource(R.string.caja_movimientos, t.cantidadDespachos, t.cantidadGastos),
+            stringResource(R.string.campo_calculado) + " · " +
+                stringResource(R.string.caja_movimientos, t.cantidadDespachos, t.cantidadGastos),
             style = MaterialTheme.typography.bodyMedium,
             color = PaletaSilmay.Pizarra600
         )
-        CampoCalculado(stringResource(R.string.caja_saldo_inicial), usd(resumen.saldoInicial))
-        CampoCalculado(stringResource(R.string.caja_cobrado_efectivo), usd(t.cobradoEfectivo))
-        CampoCalculado(stringResource(R.string.caja_cobrado_transferencia), usd(t.cobradoTransferencia))
-        CampoCalculado(stringResource(R.string.caja_cobrado_credito), usd(t.cobradoCredito))
-        CampoCalculado(stringResource(R.string.caja_gastos_efectivo), usd(t.gastosEfectivo))
-        CampoCalculado(stringResource(R.string.caja_gastos_otros), usd(t.gastosTransferencia + t.gastosCredito))
+        // Una sola leyenda para la lista: las etiquetas largas no se parten.
+        CampoCalculado(stringResource(R.string.caja_saldo_inicial), usd(resumen.saldoInicial), compacto = true)
+        CampoCalculado(stringResource(R.string.caja_cobrado_efectivo), usd(t.cobradoEfectivo), compacto = true)
+        CampoCalculado(stringResource(R.string.caja_cobrado_transferencia), usd(t.cobradoTransferencia), compacto = true)
+        CampoCalculado(stringResource(R.string.caja_cobrado_credito), usd(t.cobradoCredito), compacto = true)
+        CampoCalculado(stringResource(R.string.caja_gastos_efectivo), usd(t.gastosEfectivo), compacto = true)
+        CampoCalculado(stringResource(R.string.caja_gastos_otros), usd(t.gastosTransferencia + t.gastosCredito), compacto = true)
     }
 }
 
@@ -169,11 +169,14 @@ private fun CajaCerrada(cierre: CierreCaja) {
     MensajeEstado(stringResource(R.string.caja_cerrada), TipoMensaje.EXITO)
     TarjetaSeccion {
         CampoCalculado(stringResource(R.string.caja_esperado), usd(cierre.efectivoEsperadoUSD))
-        CampoCalculado(stringResource(R.string.caja_contado), usd(cierre.efectivoContadoUSD))
+        CampoCalculado(stringResource(R.string.caja_contado), usd(cierre.efectivoContadoUSD), declarado = true)
         CampoCalculado(stringResource(R.string.caja_diferencia), usd(cierre.diferenciaUSD))
-        cierre.motivoDiferencia?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        CampoCalculado(stringResource(R.string.caja_entregado), usd(cierre.entregadoUSD))
+        cierre.motivoDiferencia?.let {
+            Text(stringResource(R.string.caja_motivo_valor, it), style = MaterialTheme.typography.bodyMedium)
+        }
+        CampoCalculado(stringResource(R.string.caja_entregado), usd(cierre.entregadoUSD), declarado = true)
         CampoCalculado(stringResource(R.string.caja_saldo_final), usd(cierre.saldoFinalUSD))
-        EtiquetaEstado(EstadoRegistro.PENDIENTE)
+        // Validación contable (no confundir con el estado de sincronización).
+        MensajeEstado(stringResource(R.string.caja_pendiente_validacion), TipoMensaje.INFORMACION)
     }
 }

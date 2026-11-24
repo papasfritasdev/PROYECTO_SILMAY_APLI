@@ -1,12 +1,12 @@
 # Informe de Relevo Técnico — Sprint 4: Control sistémico, rendición de cuentas y sincronización en segundo plano
 
-> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–5 de 9 completadas.**
+> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–6 de 9 completadas.**
 
 - **Período:** 11/12/2026 – 24/12/2026 (trabajo iniciado el 24/11/2026)
 - **Desarrollador responsable:** Alejandro (`AlejandroR9AlphaCore`) con Claude Code; revisión y merge: Bryan (`papasfritasdev`)
 - **Asistente IA utilizado:** Claude Code (Opus 5.5)
 - **Puntos:** 42 comprometidos (sobre una capacidad de ~25, aceptado por el usuario). Fuente: `docs/sprints-handover/revision-sprint-03.md` §10.
-- **Puntos completados:** 24 / 42 (HU-20 suma 8 al cerrar la Fase 8)
+- **Puntos completados:** 29 / 42 (HU-20 suma 8 al cerrar la Fase 8)
 
 ---
 
@@ -19,7 +19,7 @@
 | 3 | HT-09 (parcial) | `procesarJornada`: recálculo y horómetro | 3 | ✅ Completada | `feature/sp4-procesar-jornada` |
 | 4 | HU-18 | Control sistémico de la captura | 13 | ✅ Completada | `feature/sp4-control-sistemico` |
 | 5 | HU-06 | Gastos diarios | 3 | ✅ Completada | `feature/sp4-gastos` |
-| 6 | HU-19 | Cierre de caja diario | 5 | Pendiente | `feature/sp4-cierre-caja` |
+| 6 | HU-19 | Cierre de caja diario | 5 | ✅ Completada | `feature/sp4-cierre-caja` |
 | 7 | HU-17 | Sesión offline segura | 5 | Pendiente | `feature/sp4-sesion-segura` |
 | 8 | HU-20b | Rediseño de móvil y web | 8 | Pendiente | `feature/sp4-rediseno-ux` |
 | 9 | — | Auditoría total del sprint | — | Pendiente | — |
@@ -154,6 +154,22 @@
   - Reglas e índices `gastos(userId, fechaHora)` y `despachos(userId, fechaHora)`.
 - **`SelectorOpciones` mejorado:** una fila si cabe, luego 2 columnas y por último apilado.
 
+### Fase 6: HU-19 (cierre de caja diario, rendición exacta)
+- **Dominio:**
+  - `CierreCaja`, `TotalesCaja` (por método, en `BigDecimal`) y `ResumenCaja` (efectivo esperado).
+  - `CuadreCaja`: calcula con los registros del dispositivo, incluidos los no sincronizados; el saldo inicial es el saldo final del cierre anterior.
+  - `ConsultarCajaDelDiaUseCase`.
+  - `CerrarCajaUseCase`: el operador solo declara el efectivo contado y lo entregado. La diferencia la calcula el sistema y exige motivo desde 1 centavo (MSG-27); no se puede cerrar dos veces (MSG-28).
+- **Bloqueo (CA3):** `RegistrarDespachoUseCase` y `RegistrarGastoUseCase` rechazan movimientos con la caja del día cerrada (MSG-28).
+- **Datos:** `CierreCajaRepositoryImpl`, colección `cierresCaja` con UUID v4 + `set()`, y `DespachoRepository.listarDespachos` por rango.
+- **Servidor:**
+  - Reglas `cierresCaja`: aritmética completa, motivo obligatorio, entregado ≤ contado, listas de IDs que coinciden con las cantidades, inmutable salvo validación contable.
+  - `registrarRechazo` acepta la colección `cierresCaja`; sin esto, un cierre rechazado nunca se habría podido auditar.
+  - Índice `cierresCaja(userId, fecha)`.
+- **Pantalla:** `CierreCajaScreen`, con cuadre calculado, diferencia en vivo, motivo, confirmación irreversible y vista del cierre ya hecho. Módulo "Cierre de caja" en el menú.
+- **Mensajes:** MSG-27 y MSG-28, pendientes de aprobación (D-8).
+- **Docs:** `firebase-schema.md` §2.13.
+
 ---
 
 ## 3. Contratos de datos y esquema Firestore
@@ -258,6 +274,28 @@
 | Recorrido en el AVD | Gasto en **modo avión** → total del día USD 45,50 al instante, etiqueta "Pendiente", barra "Sin señal · 1 pendiente" y formulario limpio → al reconectar: "Sincronizado", barra "Todo sincronizado · último envío 08:26" y documento aceptado por las reglas en el servidor |
 
 **Hallazgo de la auditoría corregido:** los 4 rubros apilados ocupaban 4 × 56 dp. El selector ahora prueba primero una grilla de 2 columnas, más compacta y sin partir palabras.
+
+### Fase 6 (24/11/2026)
+
+| Verificación | Resultado |
+| :--- | :--- |
+| Android unit | **255/255** (+16: cuadre, cierre, MSG-27/28, bloqueo de despacho y gasto, repositorio, ViewModel) |
+| Cobertura del dominio | **97,2 %** de líneas |
+| Instrumentadas | **15/15** |
+| Reglas | **92/92** (+7 de `cierresCaja`) |
+| Functions unit | **55/55** (+ `cierresCaja` como colección auditable) |
+| Recorrido en el AVD | Despacho en efectivo de 180 + gasto en efectivo de 40 → esperado 140,00 → contado 135 → diferencia −5,00 calculada en vivo y motivo exigido → entregado 130 → confirmación → **cierre aceptado por las reglas en el servidor** (saldo final 5,00) → un gasto posterior queda bloqueado con MSG-28 |
+
+**Hallazgos de la auditoría corregidos antes del commit:**
+1. **La pantalla del cierre mostraba el efectivo contado y lo entregado como "Calculado por el sistema",** pero son valores declarados. En un módulo de rendición de cuentas eso es falso. Se agregó `CampoCalculado(declarado)`, con icono de persona y "Declarado por el operador".
+2. **La etiqueta "Pendiente" del cierre se confundía** con el estado de sincronización. Ahora dice "Pendiente de validación del contador".
+3. **El motivo aparecía sin rótulo** y las etiquetas largas se partían. Ahora el motivo lleva "Motivo:" y la lista usa la variante compacta con una leyenda común.
+4. **Mi ayudante del recorrido tocaba el título "Registrar despacho" en lugar del botón**, que estaba fuera de la pantalla. Era un error del ayudante, no de la app.
+
+**Limitaciones:**
+- El cierre es del día operativo actual: un día no cerrado no se puede cerrar después de la medianoche (se evaluará en el Sprint 5 con el contador).
+- La unicidad "un cierre por usuario y día" se garantiza en el dispositivo, como la jornada única. Dos teléfonos del mismo operador podrían cerrar el mismo día; la web lo detectará en el Sprint 5.
+- Las reglas no pueden impedir un despacho con fecha de un día ya cerrado (los IDs son UUID). La app lo bloquea y el contador ve los movimientos posteriores al cierre.
 
 ---
 

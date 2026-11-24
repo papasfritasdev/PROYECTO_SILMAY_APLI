@@ -176,6 +176,8 @@
     <string name="caja_irreversible">Al cerrar la caja no podrá registrar más despachos ni gastos hoy.</string>
     <string name="caja_btn_cerrar">Cerrar caja</string>
     <string name="caja_cerrada">La caja de este día ya está cerrada.</string>
+    <string name="caja_pendiente_validacion">Pendiente de validación del contador.</string>
+    <string name="caja_motivo_valor">Motivo: %1$s</string>
     <string name="menu_modulo_caja">Cierre de caja</string>
     <string name="menu_detalle_caja">Cuadre el efectivo del día</string>
 
@@ -209,6 +211,7 @@
     <string name="accion_aumentar">Aumentar %1$s</string>
     <string name="accion_disminuir">Disminuir %1$s</string>
     <string name="campo_calculado">Calculado por el sistema</string>
+    <string name="campo_declarado">Declarado por el operador</string>
     <string name="campo_seleccione">Seleccione…</string>
     <string name="logo_descripcion">SILMAY</string>
     <string name="accion_mostrar_contrasena">Mostrar contraseña</string>

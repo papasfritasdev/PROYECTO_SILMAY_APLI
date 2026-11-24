@@ -132,4 +132,10 @@ class RegistrarGastoUseCaseTest {
         assertTrue(dia.contiene(tarde))
         assertFalse(dia.contiene(dia.hastaMillis))
     }
+
+    @Test
+    fun `HU-19 CA3 - con la caja del dia cerrada no se registra (MSG_28)`() = runTest {
+        coEvery { cierres.obtenerCierre(any(), any()) } returns AppResult.Success(mockk())
+        assertEquals(AppMessage.MSG_28, (useCase(params()) as AppResult.Error).message)
+    }
 }

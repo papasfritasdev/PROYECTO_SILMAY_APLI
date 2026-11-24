@@ -141,4 +141,10 @@ class RegistrarDespachoUseCaseTest {
         assertEquals(BigDecimal("44.02"), cotizacion.valorCatalogoUSD) // 13,34 × 3,3 = 44,022
         assertEquals(BigDecimal("44.02"), cotizacion.valorTotalUSD)
     }
+
+    @Test
+    fun `HU-19 CA3 - con la caja del dia cerrada no se registra (MSG_28)`() = runTest {
+        coEvery { cierres.obtenerCierre(any(), any()) } returns AppResult.Success(mockk())
+        assertEquals(AppMessage.MSG_28, (useCase(params()) as AppResult.Error).message)
+    }
 }
