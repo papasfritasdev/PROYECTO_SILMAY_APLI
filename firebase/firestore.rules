@@ -107,6 +107,19 @@ service cloud.firestore {
         && incoming().syncedAtServer == request.time;
     }
 
+    // Revisión de escritura del móvil (HT-13): 1 al crear y exactamente +1 en cada
+    // actualización. Permite al cliente detectar tras sincronizar si una actualización fue
+    // rechazada (su revisión quedó por debajo en el servidor). Los documentos anteriores a
+    // HT-13 no tienen el campo y equivalen a la revisión 1.
+    function revisionInicial() {
+      return incoming().revisionCliente is int && incoming().revisionCliente == 1;
+    }
+
+    function revisionSiguiente() {
+      return incoming().revisionCliente is int
+        && incoming().revisionCliente == existing().get('revisionCliente', 1) + 1;
+    }
+
     // Reintento idempotente del SDK offline: el mismo set() reenviado solo altera
     // syncedAtServer (FieldValue.serverTimestamp()). Evita falsos PERMISSION_DENIED (RNF-11).
     function isIdempotentRetry() {
@@ -167,7 +180,8 @@ service cloud.firestore {
         'maquinaId', 'lugarId', 'horaInicio', 'horaSalida',
         'horometroInicial', 'horometroFinal', 'horasBrutas', 'horasRestadas',
         'horasEfectivas', 'deltaHorometro', 'observaciones', 'estado',
-        'tieneFallaCritica', 'notificadaFalla', 'procesada', 'deducciones'
+        'tieneFallaCritica', 'notificadaFalla', 'procesada', 'deducciones',
+        'revisionCliente'
       ]);
     }
 
@@ -218,6 +232,7 @@ service cloud.firestore {
         && validControlOnCreate(jornadaId)
         && validJornadaShape(incoming())
         && validJornadaState(incoming())
+        && revisionInicial()
         && incoming().procesada == false
         && incoming().notificadaFalla == false;
 
@@ -229,6 +244,7 @@ service cloud.firestore {
           && existing().estado == 'abierta'
           && !changedKeys().hasAny(jornadaImmutableKeys())
           && incoming().syncedAtServer == request.time
+          && revisionSiguiente()
           && validJornadaShape(incoming())
           && validJornadaState(incoming()));
 
@@ -241,7 +257,7 @@ service cloud.firestore {
     function despachoKeys() {
       return controlKeys().concat(validationKeys()).concat([
         'materialId', 'unidadMedida', 'cantidad', 'clienteId', 'volquetaId',
-        'lugarId', 'metodoCobro', 'valorUSD', 'fechaHora'
+        'lugarId', 'metodoCobro', 'valorUSD', 'fechaHora', 'revisionCliente'
       ]);
     }
 
@@ -261,6 +277,7 @@ service cloud.firestore {
         && incoming().metodoCobro in ['efectivo', 'transferencia', 'credito']
         && positive(incoming().valorUSD)
         && incoming().fechaHora is timestamp
+        && revisionInicial()
         && pendingValidationOnCreate();
 
       allow update: if isIdempotentRetry() || isValidValidationUpdate();
@@ -272,7 +289,8 @@ service cloud.firestore {
     // =========================================================================
     function gastoKeys() {
       return controlKeys().concat(validationKeys()).concat([
-        'rubro', 'descripcion', 'montoUSD', 'numeroComprobante', 'unidadId', 'fechaHora'
+        'rubro', 'descripcion', 'montoUSD', 'numeroComprobante', 'unidadId', 'fechaHora',
+        'revisionCliente'
       ]);
     }
 
@@ -291,6 +309,7 @@ service cloud.firestore {
         && optionalString(incoming().numeroComprobante)
         && nonEmptyString(incoming().unidadId)
         && incoming().fechaHora is timestamp
+        && revisionInicial()
         && pendingValidationOnCreate();
 
       allow update: if isIdempotentRetry() || isValidValidationUpdate();

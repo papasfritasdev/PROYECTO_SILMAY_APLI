@@ -8,6 +8,7 @@ import com.google.firebase.firestore.Source
 import ec.silmay.app.data.sync.BitacoraPendientes
 import ec.silmay.app.data.sync.ConciliadorSincronizacion
 import ec.silmay.app.data.sync.PendienteSync
+import ec.silmay.app.data.sync.ProgramadorSincronizacion
 import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.ColeccionOperativa
@@ -30,11 +31,14 @@ import kotlin.coroutines.cancellation.CancellationException
  *   (RNF-01, ≤ 2 s sin red).
  * - La mutación queda en la cola persistente del SDK, que sobrevive a cierres forzados y
  *   reinicios y se transmite en orden FIFO con backoff al recuperar la red.
+ * - Programa además la sincronización en segundo plano (HT-13) para que el envío y la
+ *   conciliación ocurran aunque el operador cierre la app.
  */
 class FirestoreRegistroOperativoRepository(
     private val firestore: FirebaseFirestore,
     private val bitacora: BitacoraPendientes,
-    private val conciliador: ConciliadorSincronizacion
+    private val conciliador: ConciliadorSincronizacion,
+    private val programador: ProgramadorSincronizacion
 ) : RegistroOperativoRepository {
 
     override suspend fun guardar(
@@ -52,8 +56,11 @@ class FirestoreRegistroOperativoRepository(
                 return AppResult.Error(AppMessage.MSG_18)
             }
 
-            bitacora.agregar(PendienteSync(metadatos.userId, coleccion.valor, metadatos.uuid))
+            bitacora.agregar(
+                PendienteSync(metadatos.userId, coleccion.valor, metadatos.uuid, metadatos.revisionCliente)
+            )
             conciliador.solicitar()
+            programador.programarInmediata()
             AppResult.Success(metadatos.uuid)
         } catch (e: CancellationException) {
             throw e
@@ -65,7 +72,7 @@ class FirestoreRegistroOperativoRepository(
     }
 
     companion object {
-        /** Documento final: datos de negocio + los 6 metadatos de control (firebase-schema §1). */
+        /** Documento final: datos de negocio + los metadatos de control (firebase-schema §1). */
         fun construirDocumento(
             metadatos: MetadatosControl,
             datos: Map<String, Any?>
@@ -78,6 +85,7 @@ class FirestoreRegistroOperativoRepository(
             documento[MetadatosControl.USER_ID] = metadatos.userId
             documento[MetadatosControl.DEVICE_ID] = metadatos.deviceId
             documento[MetadatosControl.ZONA] = metadatos.zona
+            documento[MetadatosControl.REVISION_CLIENTE] = metadatos.revisionCliente
             return documento
         }
 

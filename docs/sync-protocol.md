@@ -46,6 +46,15 @@ Plataforma React recibe cambios vía TLS/WebSockets en tiempo real
    * El `Task` de `set()` solo se completa con el acuse del servidor y su callback se pierde si la app se cierra antes; el SDK reenvía la mutación en la sesión siguiente y, si las reglas la rechazan, la descarta en silencio.
    * Por eso cada alta confirmada en disco se anota en una bitácora local (`BitacoraPendientes`). El `ConciliadorSincronizacion` espera `waitForPendingWrites()` (que incluye escrituras de sesiones anteriores) y lee cada documento con `Source.SERVER`: si existe, se aceptó; si no existe o su lectura es denegada (las reglas solo permiten leer registros propios existentes), fue rechazado y se audita con la callable `registrarRechazo` (`origen: 'android'`).
    * Se ejecuta al iniciar o restaurar la sesión y tras cada guardado; ante errores transitorios reintenta con backoff exponencial (30 s a 15 min).
+6. **Detección de actualizaciones rechazadas y estado "Rechazado" (HT-13, HU-08 CA3):**
+   * Cada documento operativo lleva `revisionCliente` (1 al crear, +1 por cada actualización desde el móvil; las reglas exigen exactamente +1). La bitácora guarda la revisión de cada escritura.
+   * Tras `waitForPendingWrites()`, si el documento existe pero su revisión en el servidor es menor que la escrita, la actualización fue rechazada (p. ej. el cierre de una jornada): se audita con operación `update` y el registro queda en la lista local de **Rechazados** visible para el usuario. Antes de HT-13 estos rechazos pasaban por confirmados.
+   * La lista de pendientes se toma antes de esperar la cola: una escritura agregada durante la espera se verifica en la ronda siguiente (evita tomarla por rechazada antes de que llegue).
+   * Un `Mutex` impide dos conciliaciones simultáneas (proceso en primer plano + worker) y, con ello, auditorías duplicadas.
+7. **Sincronización con la app cerrada (HT-13, RNF-09):**
+   * `SincronizacionWorker` (WorkManager + Hilt) se encola como trabajo único `silmay-sync-inmediata` (política KEEP) tras cada guardado y como periódico `silmay-sync-periodica` cada 15 min, ambos con restricción `CONNECTED` y backoff exponencial desde 30 s.
+   * Al ejecutarse, el proceso inicializa Firestore, cuya cola persistente se transmite sola; el worker espera la cola (máx. 4 min por ronda, hasta 3 rondas) y concilia. Devuelve `retry` si quedan pendientes sin resolver.
+   * WorkManager respeta Doze y sobrevive a reinicios. En fabricantes con ahorro de batería agresivo puede requerirse excluir la app de la optimización de batería (runbook de despliegue).
 
 ---
 

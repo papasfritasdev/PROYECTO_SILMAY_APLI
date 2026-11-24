@@ -59,11 +59,41 @@ class SyncDominioTest {
     }
 
     @Test
-    fun `los campos de control son exactamente los 6 del esquema`() {
+    fun `HT-13 una actualizacion se confirma solo si el servidor alcanzo su revision`() {
         assertEquals(
-            setOf("uuid", "createdAtClient", "syncedAtServer", "userId", "deviceId", "zona"),
+            ResolucionPendiente.CONFIRMADO,
+            ResolucionPendiente.resolver(true, false, revisionServidor = 2, revisionEsperada = 2)
+        )
+        // Una escritura posterior ya aceptada también confirma las anteriores.
+        assertEquals(
+            ResolucionPendiente.CONFIRMADO,
+            ResolucionPendiente.resolver(true, false, revisionServidor = 3, revisionEsperada = 2)
+        )
+        assertEquals(
+            ResolucionPendiente.RECHAZADO,
+            ResolucionPendiente.resolver(true, false, revisionServidor = 1, revisionEsperada = 2)
+        )
+    }
+
+    @Test
+    fun `HT-13 documento anterior a la revision equivale a la revision inicial`() {
+        assertEquals(
+            ResolucionPendiente.CONFIRMADO,
+            ResolucionPendiente.resolver(true, false, revisionServidor = null, revisionEsperada = 1)
+        )
+        assertEquals(
+            ResolucionPendiente.RECHAZADO,
+            ResolucionPendiente.resolver(true, false, revisionServidor = null, revisionEsperada = 2)
+        )
+    }
+
+    @Test
+    fun `los campos de control son los 6 del esquema mas la revision del cliente`() {
+        assertEquals(
+            setOf("uuid", "createdAtClient", "syncedAtServer", "userId", "deviceId", "zona", "revisionCliente"),
             MetadatosControl.CAMPOS_CONTROL
         )
+        assertEquals(1L, MetadatosControl.REVISION_INICIAL)
     }
 
     @Test

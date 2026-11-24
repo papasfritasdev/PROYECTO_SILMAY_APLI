@@ -4,31 +4,41 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import ec.silmay.app.domain.model.MetadatosControl
 import ec.silmay.app.domain.repository.AuditoriaRechazosRepository
 import ec.silmay.app.domain.repository.NetworkMonitor
 import ec.silmay.app.domain.repository.OperacionRechazada
+import ec.silmay.app.domain.sync.Reloj
 import ec.silmay.app.domain.sync.ResolucionPendiente
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Verifica los registros de la [BitacoraPendientes] cuando el SDK terminó de vaciar su
- * cola FIFO y audita los rechazos de las Security Rules (HT-07 §4).
+ * Verifica las escrituras de la [BitacoraPendientes] cuando el SDK terminó de vaciar su
+ * cola FIFO y audita los rechazos de las Security Rules (HT-07 §4, HT-13, HU-08 CA3).
  *
  * Por qué no basta con escuchar el `Task` de `set()`: ese callback se pierde si la app se
  * cierra antes de que el servidor responda; el SDK reenvía la mutación en la siguiente
  * sesión y la descarta en silencio si es rechazada. Tras `waitForPendingWrites()` (que
  * también abarca escrituras de sesiones anteriores) se lee cada documento desde el
- * servidor: si existe, se aceptó; si no existe o su lectura es denegada (las reglas solo
- * permiten leer registros propios existentes), fue rechazado.
+ * servidor:
+ * - no existe, o su lectura es denegada (las reglas solo permiten leer registros propios
+ *   existentes): el alta fue rechazada;
+ * - existe pero su `revisionCliente` es menor que la escrita: la actualización fue
+ *   rechazada (las reglas exigen revisión + 1 en cada cambio);
+ * - en otro caso, se aceptó.
  *
- * Se activa al iniciar sesión (o al restaurarla al abrir la app) y tras cada guardado.
- * Ante errores transitorios reintenta con backoff exponencial.
+ * Un rechazo se audita con `registrarRechazo` y queda en la bitácora como "Rechazado"
+ * para mostrarlo al usuario. Se activa al iniciar o restaurar la sesión, al recuperar la
+ * red, tras cada guardado y desde el `SincronizacionWorker` con la app cerrada. Un
+ * [Mutex] impide dos conciliaciones simultáneas (y por tanto auditorías duplicadas).
  */
 class ConciliadorSincronizacion(
     private val firestore: FirebaseFirestore,
@@ -37,6 +47,7 @@ class ConciliadorSincronizacion(
     private val auditoria: AuditoriaRechazosRepository,
     private val alcance: CoroutineScope,
     private val networkMonitor: NetworkMonitor? = null,
+    private val reloj: Reloj = RelojSistema(),
     private val esPermisoDenegado: (Exception) -> Boolean = ::esPermisoDenegadoFirestore
 ) {
     companion object {
@@ -46,6 +57,7 @@ class ConciliadorSincronizacion(
 
     private val solicitudes = Channel<Unit>(Channel.CONFLATED)
     private val iniciado = AtomicBoolean(false)
+    private val exclusion = Mutex()
 
     fun iniciar() {
         if (!iniciado.compareAndSet(false, true)) return
@@ -89,16 +101,25 @@ class ConciliadorSincronizacion(
         solicitudes.trySend(Unit)
     }
 
+    /** `true` si el usuario activo tiene escrituras sin verificar en la bitácora. */
+    fun hayPendientesDelUsuarioActivo(): Boolean {
+        val uid = auth.currentUser?.uid ?: return false
+        return bitacora.listar().any { it.userId == uid }
+    }
+
     /**
      * Concilia los pendientes del usuario activo. Suspende mientras el SDK tenga
      * mutaciones sin respuesta del servidor (p. ej. sin red).
      *
      * @return `true` si quedaron pendientes sin poder resolverse.
      */
-    suspend fun conciliar(): Boolean {
-        val uid = auth.currentUser?.uid ?: return false
+    suspend fun conciliar(): Boolean = exclusion.withLock {
+        val uid = auth.currentUser?.uid ?: return@withLock false
+        // La lista se toma ANTES de esperar la cola: waitForPendingWrites() solo cubre las
+        // escrituras ya emitidas, así que una agregada durante la espera podría leerse del
+        // servidor antes de llegar y tomarse por rechazada. Esas quedan para la siguiente ronda.
         val pendientes = bitacora.listar().filter { it.userId == uid }
-        if (pendientes.isEmpty()) return false
+        if (pendientes.isEmpty()) return@withLock false
 
         firestore.waitForPendingWrites().await()
 
@@ -107,18 +128,27 @@ class ConciliadorSincronizacion(
             when (resolver(pendiente)) {
                 ResolucionPendiente.CONFIRMADO -> bitacora.quitar(pendiente)
                 ResolucionPendiente.RECHAZADO -> {
+                    val operacion = if (pendiente.esActualizacion) {
+                        OperacionRechazada.UPDATE
+                    } else {
+                        OperacionRechazada.CREATE
+                    }
                     val auditado = auditoria.registrarRechazo(
                         pendiente.coleccion,
                         pendiente.uuid,
-                        OperacionRechazada.CREATE
+                        operacion
                     )
                     // Si la auditoría falla (p. ej. se cayó la red), se reintenta luego.
-                    if (auditado) bitacora.quitar(pendiente) else quedanIndeterminados = true
+                    if (auditado) {
+                        bitacora.marcarRechazado(pendiente, reloj.ahoraMillis())
+                    } else {
+                        quedanIndeterminados = true
+                    }
                 }
                 ResolucionPendiente.INDETERMINADO -> quedanIndeterminados = true
             }
         }
-        return quedanIndeterminados
+        quedanIndeterminados
     }
 
     private suspend fun resolver(pendiente: PendienteSync): ResolucionPendiente {
@@ -127,11 +157,21 @@ class ConciliadorSincronizacion(
                 .document(pendiente.uuid)
                 .get(Source.SERVER)
                 .await()
-            ResolucionPendiente.resolver(existeEnServidor = snapshot.exists(), lecturaDenegada = false)
+            val existe = snapshot.exists()
+            ResolucionPendiente.resolver(
+                existeEnServidor = existe,
+                lecturaDenegada = false,
+                revisionServidor = if (existe) snapshot.getLong(MetadatosControl.REVISION_CLIENTE) else null,
+                revisionEsperada = pendiente.revision
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ResolucionPendiente.resolver(existeEnServidor = null, lecturaDenegada = esPermisoDenegado(e))
+            ResolucionPendiente.resolver(
+                existeEnServidor = null,
+                lecturaDenegada = esPermisoDenegado(e),
+                revisionEsperada = pendiente.revision
+            )
         }
     }
 }

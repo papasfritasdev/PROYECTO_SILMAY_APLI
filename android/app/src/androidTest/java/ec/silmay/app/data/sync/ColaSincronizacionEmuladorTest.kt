@@ -1,6 +1,10 @@
 package ec.silmay.app.data.sync
 
 import android.content.Context
+import androidx.work.ListenableWorker
+import androidx.work.WorkerFactory
+import androidx.work.WorkerParameters
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.Timestamp
@@ -13,10 +17,13 @@ import ec.silmay.app.data.firestore.FirestoreProvider
 import ec.silmay.app.data.repository.AuthRepositoryImpl
 import ec.silmay.app.data.repository.FirestoreRegistroOperativoRepository
 import ec.silmay.app.data.repository.FunctionsAuditoriaRechazosRepository
+import ec.silmay.app.data.repository.JornadaRepositoryImpl
 import ec.silmay.app.di.AppModule
 import ec.silmay.app.di.SyncModule
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.ColeccionOperativa
+import ec.silmay.app.domain.model.EstadoJornada
+import ec.silmay.app.domain.model.Jornada
 import ec.silmay.app.domain.usecase.GuardarRegistroOperativoUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -197,7 +204,110 @@ class ColaSincronizacionEmuladorTest {
         assertEquals("create", detalle.getJSONObject("operacion").getString("stringValue"))
     }
 
+    @Test
+    fun htTrece_workerTransmiteYConciliaConLaAppCerrada() = runBlocking {
+        val firestore = firestoreActiva()
+        firestore.disableNetwork().await()
+        val guardar = casoDeUso(firestore)
+        val validos = (1..3).map { i ->
+            (guardar(ColeccionOperativa.GASTOS, gastoValido(montoUSD = i * 10.0)) as AppResult.Success).data
+        }
+        val invalido = (guardar(
+            ColeccionOperativa.GASTOS,
+            gastoValido(montoUSD = 5.0) + ("rubro" to "rubro-inexistente")
+        ) as AppResult.Success).data
+
+        // App cerrada: WorkManager levanta un proceso con una instancia nueva de Firestore.
+        firestore.terminate().await()
+        val reabierta = firestoreActiva()
+
+        val resultado = withTimeout(ESPERA_SYNC_MS) { worker(reabierta).doWork() }
+
+        assertEquals(ListenableWorker.Result.success(), resultado)
+        val bitacora = BitacoraPendientesPreferencias(prefsSync)
+        assertTrue(bitacora.listar().isEmpty())
+        validos.forEach { uuid ->
+            assertTrue(reabierta.collection("gastos").document(uuid).get(Source.SERVER).await().exists())
+        }
+        val rechazados = bitacora.listarRechazados()
+        assertEquals(listOf(invalido), rechazados.map { it.uuid })
+        assertEquals(false, rechazados.single().esActualizacion)
+        assertEquals("create", operacionAuditada(invalido))
+    }
+
+    @Test
+    fun htTrece_cierreDeJornadaRechazadoSeDetectaComoUpdate() = runBlocking {
+        val firestore = firestoreActiva()
+        val jornadas = JornadaRepositoryImpl(firestore, repositorioOperativo(firestore))
+        val abierta = Jornada(
+            uuid = UUID.randomUUID().toString(),
+            maquinaId = "EXC-01",
+            lugarId = "frente-1",
+            horaInicioMillis = System.currentTimeMillis() - 3_600_000L,
+            horometroInicial = 1250.0,
+            userId = uid,
+            deviceId = DispositivoRepositoryImpl(prefsDispositivo).obtenerDeviceId(),
+            zona = ZONA
+        )
+        assertTrue(jornadas.guardarJornada(abierta) is AppResult.Success)
+        withTimeout(ESPERA_SYNC_MS) { firestore.waitForPendingWrites().await() }
+
+        // Cierre sin red que las reglas rechazarán (horómetro final menor que el inicial;
+        // el dominio lo impediría, aquí se fuerza para simular un rechazo del servidor).
+        firestore.disableNetwork().await()
+        val cierreInvalido = abierta.copy(
+            estado = EstadoJornada.CERRADA,
+            horaSalidaMillis = System.currentTimeMillis(),
+            horometroFinal = 1200.0,
+            horasBrutas = 1.0,
+            horasEfectivas = 1.0,
+            deltaHorometro = -50.0,
+            revisionCliente = 2
+        )
+        assertTrue(jornadas.guardarJornada(cierreInvalido) is AppResult.Success)
+        firestore.terminate().await()
+        val reabierta = firestoreActiva()
+
+        val resultado = withTimeout(ESPERA_SYNC_MS) { worker(reabierta).doWork() }
+
+        assertEquals(ListenableWorker.Result.success(), resultado)
+        val bitacora = BitacoraPendientesPreferencias(prefsSync)
+        assertTrue(bitacora.listar().isEmpty())
+        val rechazado = bitacora.listarRechazados().single()
+        assertEquals(abierta.uuid, rechazado.uuid)
+        assertEquals(2L, rechazado.revision)
+        assertTrue(rechazado.esActualizacion)
+        assertEquals("update", operacionAuditada(abierta.uuid))
+        // El servidor conserva la jornada abierta en su revisión 1.
+        val enServidor = reabierta.collection("jornadas").document(abierta.uuid).get(Source.SERVER).await()
+        assertEquals("abierta", enServidor.getString("estado"))
+        assertEquals(1L, enServidor.getLong("revisionCliente"))
+    }
+
     // ---------------------------------------------------------------- utilidades
+
+    private fun worker(firestore: FirebaseFirestore): SincronizacionWorker =
+        TestListenableWorkerBuilder<SincronizacionWorker>(contexto)
+            .setWorkerFactory(object : WorkerFactory() {
+                override fun createWorker(
+                    appContext: Context,
+                    workerClassName: String,
+                    workerParameters: WorkerParameters
+                ): ListenableWorker = SincronizacionWorker(
+                    appContext,
+                    workerParameters,
+                    EjecutorSincronizacion(conciliador(firestore))
+                )
+            })
+            .build()
+
+    private suspend fun operacionAuditada(documentoId: String): String {
+        val auditorias = consultarAuditoria(documentoId)
+        assertEquals(1, auditorias.length())
+        return auditorias.getJSONObject(0).getJSONObject("document").getJSONObject("fields")
+            .getJSONObject("detalle").getJSONObject("mapValue").getJSONObject("fields")
+            .getJSONObject("operacion").getString("stringValue")
+    }
 
     /** Instancia por defecto; si es nueva (tras terminate) se configura con caché y emulador. */
     private fun firestoreActiva(): FirebaseFirestore {
@@ -217,17 +327,26 @@ class ColaSincronizacionEmuladorTest {
         alcance = alcance
     )
 
+    private fun repositorioOperativo(firestore: FirebaseFirestore) = FirestoreRegistroOperativoRepository(
+        firestore,
+        BitacoraPendientesPreferencias(prefsSync),
+        conciliador(firestore),
+        SinProgramacion
+    )
+
     private fun casoDeUso(firestore: FirebaseFirestore) = GuardarRegistroOperativoUseCase(
         authRepository = AuthRepositoryImpl(auth, firestore),
         dispositivoRepository = DispositivoRepositoryImpl(prefsDispositivo),
-        registroOperativoRepository = FirestoreRegistroOperativoRepository(
-            firestore,
-            BitacoraPendientesPreferencias(prefsSync),
-            conciliador(firestore)
-        ),
+        registroOperativoRepository = repositorioOperativo(firestore),
         generadorUuid = GeneradorUuidV4(),
         reloj = RelojSistema()
     )
+
+    /** La prueba controla la sincronización: no se programa WorkManager. */
+    private object SinProgramacion : ProgramadorSincronizacion {
+        override fun programarInmediata() = Unit
+        override fun programarPeriodica() = Unit
+    }
 
     private fun gastoValido(montoUSD: Double): Map<String, Any?> = mapOf(
         "rubro" to "combustible",

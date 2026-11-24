@@ -60,5 +60,73 @@ class PersistenciaLocalTest {
 
         assertEquals(listOf(PendienteSync("u", "gastos", "x")), BitacoraPendientesPreferencias(prefs).listar())
         assertNull(PendienteSync.deserializar("u|gastos"))
+        assertNull(PendienteSync.deserializar("u|gastos|x|0"))
+        assertNull(PendienteSync.deserializar("u|gastos|x|dos"))
+        assertNull(PendienteSync.deserializar("u|gastos|x|2|extra"))
+    }
+
+    @Test
+    fun `HT-13 el formato con revision se serializa y el anterior se lee como revision 1`() {
+        val actualizacion = PendienteSync("u", "jornadas", "x", 2)
+        assertEquals("u|jornadas|x|2", actualizacion.serializar())
+        assertEquals(actualizacion, PendienteSync.deserializar("u|jornadas|x|2"))
+        assertTrue(actualizacion.esActualizacion)
+        assertEquals(PendienteSync("u", "jornadas", "x", 1), PendienteSync.deserializar("u|jornadas|x"))
+    }
+
+    @Test
+    fun `HT-13 alta y cierre del mismo documento son pendientes distintos`() {
+        val bitacora = BitacoraPendientesPreferencias(PreferenciasEnMemoria())
+        val alta = PendienteSync("u", "jornadas", "x", 1)
+        val cierre = PendienteSync("u", "jornadas", "x", 2)
+        bitacora.agregar(alta)
+        bitacora.agregar(cierre)
+
+        bitacora.quitar(alta)
+
+        assertEquals(listOf(cierre), bitacora.listar())
+    }
+
+    @Test
+    fun `HT-13 quitar retira tambien una entrada guardada con el formato anterior`() {
+        val prefs = PreferenciasEnMemoria()
+        prefs.valores[BitacoraPendientesPreferencias.CLAVE_PENDIENTES] = setOf("u|gastos|x")
+        val bitacora = BitacoraPendientesPreferencias(prefs)
+
+        bitacora.quitar(PendienteSync("u", "gastos", "x"))
+
+        assertTrue(bitacora.listar().isEmpty())
+    }
+
+    @Test
+    fun `HU-08 CA3 marcarRechazado retira el pendiente y lo conserva como rechazado en un solo commit`() {
+        val prefs = PreferenciasEnMemoria()
+        val bitacora = BitacoraPendientesPreferencias(prefs)
+        val cierre = PendienteSync("u", "jornadas", "x", 2)
+        bitacora.agregar(cierre)
+        val commitsAntes = prefs.commits
+
+        bitacora.marcarRechazado(cierre, detectadoEnMillis = 500L)
+
+        assertEquals(commitsAntes + 1, prefs.commits)
+        assertTrue(bitacora.listar().isEmpty())
+        val rechazados = BitacoraPendientesPreferencias(prefs).listarRechazados()
+        assertEquals(
+            listOf(ec.silmay.app.domain.model.RegistroRechazado("u", "jornadas", "x", 2, true, 500L)),
+            rechazados
+        )
+    }
+
+    @Test
+    fun `rechazados se listan del mas reciente al mas antiguo e ignoran entradas corruptas`() {
+        val prefs = PreferenciasEnMemoria()
+        val bitacora = BitacoraPendientesPreferencias(prefs)
+        bitacora.marcarRechazado(PendienteSync("u", "gastos", "a"), 100L)
+        bitacora.marcarRechazado(PendienteSync("u", "gastos", "b"), 300L)
+        prefs.valores[BitacoraPendientesPreferencias.CLAVE_RECHAZADOS] =
+            (prefs.valores[BitacoraPendientesPreferencias.CLAVE_RECHAZADOS] as Set<*>).map { it as String }.toSet() +
+                "basura|x"
+
+        assertEquals(listOf("b", "a"), BitacoraPendientesPreferencias(prefs).listarRechazados().map { it.uuid })
     }
 }

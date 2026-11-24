@@ -26,7 +26,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** HT-07 §4: detección y auditoría de rechazos PERMISSION_DENIED tras vaciar la cola FIFO. */
+/** HT-07 §4 / HT-13: detección y auditoría de rechazos PERMISSION_DENIED tras vaciar la cola FIFO. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ConciliadorSincronizacionTest {
 
     private val aceptado = PendienteSync("uid-op", "gastos", "11111111-1111-4111-8111-111111111111")
@@ -63,9 +64,10 @@ class ConciliadorSincronizacionTest {
 
     private fun doc(p: PendienteSync) = firestore.collection(p.coleccion).document(p.uuid)
 
-    private fun enServidor(p: PendienteSync, existe: Boolean) {
+    private fun enServidor(p: PendienteSync, existe: Boolean, revision: Long? = 1L) {
         val snapshot = mockk<DocumentSnapshot>()
         every { snapshot.exists() } returns existe
+        every { snapshot.getLong("revisionCliente") } returns revision
         every { doc(p).get(Source.SERVER) } returns Tasks.forResult(snapshot)
     }
 
@@ -78,7 +80,10 @@ class ConciliadorSincronizacionTest {
     }
 
     private fun TestScope.conciliador() =
-        ConciliadorSincronizacion(firestore, auth, bitacora, auditoria, backgroundScope) { it is PermisoDenegado }
+        ConciliadorSincronizacion(
+            firestore, auth, bitacora, auditoria, backgroundScope,
+            reloj = { 1_000L }
+        ) { it is PermisoDenegado }
 
     @Test
     fun `aceptado se retira sin auditar y denegado se audita como create`() = runTest {
@@ -95,6 +100,76 @@ class ConciliadorSincronizacionTest {
             auditoria.registrarRechazo("jornadas", rechazado.uuid, OperacionRechazada.CREATE)
         }
         coVerify(exactly = 0) { auditoria.registrarRechazo("gastos", any(), any()) }
+    }
+
+    @Test
+    fun `HT-13 cierre rechazado se detecta por revision, se audita como update y queda como rechazado`() = runTest {
+        val cierre = PendienteSync("uid-op", "jornadas", rechazado.uuid, 2)
+        bitacora.agregar(cierre)
+        // El documento existe (el alta se aceptó) pero el servidor se quedó en la revisión 1.
+        enServidor(cierre, existe = true, revision = 1L)
+
+        val quedan = conciliador().conciliar()
+
+        assertFalse(quedan)
+        coVerify(exactly = 1) {
+            auditoria.registrarRechazo("jornadas", cierre.uuid, OperacionRechazada.UPDATE)
+        }
+        assertTrue(bitacora.listar().isEmpty())
+        assertEquals(
+            listOf(ec.silmay.app.domain.model.RegistroRechazado("uid-op", "jornadas", cierre.uuid, 2, true, 1_000L)),
+            bitacora.listarRechazados()
+        )
+    }
+
+    @Test
+    fun `HT-13 alta y cierre aceptados se retiran ambos sin auditar`() = runTest {
+        val alta = PendienteSync("uid-op", "jornadas", rechazado.uuid, 1)
+        val cierre = alta.copy(revision = 2)
+        bitacora.agregar(alta)
+        bitacora.agregar(cierre)
+        enServidor(alta, existe = true, revision = 2L)
+
+        assertFalse(conciliador().conciliar())
+
+        assertTrue(bitacora.listar().isEmpty())
+        assertTrue(bitacora.listarRechazados().isEmpty())
+        coVerify(exactly = 0) { auditoria.registrarRechazo(any(), any(), any()) }
+    }
+
+    @Test
+    fun `HT-13 conciliaciones simultaneas no auditan dos veces el mismo rechazo`() = runTest {
+        val colaPendiente = TaskCompletionSource<Void>()
+        every { firestore.waitForPendingWrites() } returns colaPendiente.task
+        bitacora.agregar(rechazado)
+        enServidor(rechazado, existe = false)
+        val conciliador = conciliador()
+
+        val primera = async { conciliador.conciliar() }
+        val segunda = async { conciliador.conciliar() }
+        runCurrent()
+        colaPendiente.setResult(null)
+        primera.await()
+        segunda.await()
+
+        coVerify(exactly = 1) { auditoria.registrarRechazo(any(), any(), any()) }
+    }
+
+    @Test
+    fun `un pendiente agregado durante la espera de la cola queda para la siguiente ronda`() = runTest {
+        val colaPendiente = TaskCompletionSource<Void>()
+        every { firestore.waitForPendingWrites() } returns colaPendiente.task
+        bitacora.agregar(aceptado)
+        enServidor(aceptado, existe = true)
+        val tardio = PendienteSync("uid-op", "gastos", "44444444-4444-4444-8444-444444444444")
+
+        val trabajo = async { conciliador().conciliar() }
+        runCurrent()
+        bitacora.agregar(tardio) // su set() no está cubierto por esta espera
+        colaPendiente.setResult(null)
+        // Si intentara leer el tardío (no stubeado), la lectura fallaría y quedaría indeterminado.
+        assertFalse(trabajo.await())
+        assertEquals(listOf(tardio), bitacora.listar())
     }
 
     @Test

@@ -14,6 +14,7 @@ import com.google.firebase.firestore.Source
 import ec.silmay.app.data.sync.BitacoraPendientes
 import ec.silmay.app.data.sync.ConciliadorSincronizacion
 import ec.silmay.app.data.sync.PendienteSync
+import ec.silmay.app.data.sync.ProgramadorSincronizacion
 import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.ColeccionOperativa
@@ -49,6 +50,7 @@ class FirestoreRegistroOperativoRepositoryTest {
     private lateinit var cache: DocumentSnapshot
     private lateinit var bitacora: BitacoraPendientes
     private lateinit var conciliador: ConciliadorSincronizacion
+    private lateinit var programador: ProgramadorSincronizacion
     private lateinit var repo: FirestoreRegistroOperativoRepository
 
     /** Simula el SDK sin red: el Task de set() nunca se completa (espera el acuse del servidor). */
@@ -62,6 +64,7 @@ class FirestoreRegistroOperativoRepositoryTest {
         cache = mockk()
         bitacora = mockk(relaxed = true)
         conciliador = mockk(relaxed = true)
+        programador = mockk(relaxed = true)
 
         every { firestore.collection("gastos") } returns coleccion
         every { coleccion.document(metadatos.uuid) } returns documento
@@ -69,7 +72,7 @@ class FirestoreRegistroOperativoRepositoryTest {
         every { documento.get(Source.CACHE) } returns Tasks.forResult(cache)
         every { cache.exists() } returns true
 
-        repo = FirestoreRegistroOperativoRepository(firestore, bitacora, conciliador)
+        repo = FirestoreRegistroOperativoRepository(firestore, bitacora, conciliador, programador)
     }
 
     @Test
@@ -87,7 +90,7 @@ class FirestoreRegistroOperativoRepositoryTest {
     }
 
     @Test
-    fun `el documento lleva los 6 metadatos de control con los tipos del esquema`() = runTest {
+    fun `el documento lleva los metadatos de control con los tipos del esquema`() = runTest {
         val escrito = slot<Any>()
         every { documento.set(capture(escrito)) } returns escrituraSinAcuse
 
@@ -103,16 +106,30 @@ class FirestoreRegistroOperativoRepositoryTest {
         assertEquals("uid-op", doc["userId"])
         assertEquals("device-1", doc["deviceId"])
         assertEquals("cantera-banos", doc["zona"])
+        assertEquals(1L, doc["revisionCliente"])
     }
 
     @Test
-    fun `registra el pendiente en la bitacora y solicita conciliacion`() = runTest {
+    fun `registra el pendiente, solicita conciliacion y programa el worker en segundo plano`() = runTest {
         repo.guardar(ColeccionOperativa.GASTOS, metadatos, emptyMap())
 
         verifyOrder {
-            bitacora.agregar(PendienteSync("uid-op", "gastos", metadatos.uuid))
+            bitacora.agregar(PendienteSync("uid-op", "gastos", metadatos.uuid, 1L))
             conciliador.solicitar()
+            programador.programarInmediata()
         }
+    }
+
+    @Test
+    fun `HT-13 una actualizacion escribe y registra su revision`() = runTest {
+        val escrito = slot<Any>()
+        every { documento.set(capture(escrito)) } returns escrituraSinAcuse
+
+        repo.guardar(ColeccionOperativa.GASTOS, metadatos.copy(revisionCliente = 3L), emptyMap())
+
+        @Suppress("UNCHECKED_CAST")
+        assertEquals(3L, (escrito.captured as Map<String, Any?>)["revisionCliente"])
+        verify { bitacora.agregar(PendienteSync("uid-op", "gastos", metadatos.uuid, 3L)) }
     }
 
     @Test
@@ -123,6 +140,7 @@ class FirestoreRegistroOperativoRepositoryTest {
 
         assertEquals(AppMessage.MSG_18, (resultado as AppResult.Error).message)
         verify(exactly = 0) { bitacora.agregar(any()) }
+        verify(exactly = 0) { programador.programarInmediata() }
     }
 
     @Test

@@ -50,4 +50,13 @@ class SincronizacionRepositoryImplTest {
         val primerValor = repo.observarPendientes("usr-1").first()
         assertEquals(1, primerValor)
     }
+
+    @Test
+    fun `HU-08 CA3 observarRechazados filtra por usuario`() = runTest {
+        val propio = ec.silmay.app.domain.model.RegistroRechazado("usr-1", "jornadas", "uuid-1", 2, true, 10L)
+        val ajeno = propio.copy(userId = "usr-2")
+        every { bitacora.observarRechazados() } returns MutableStateFlow(listOf(propio, ajeno))
+
+        assertEquals(listOf(propio), repo.observarRechazados("usr-1").first())
+    }
 }

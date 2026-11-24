@@ -139,6 +139,7 @@ class JornadaRepositoryImplTest {
         every { doc.getString("deviceId") } returns "dev-1"
         every { doc.getString("zona") } returns "cantera-banos"
         every { doc.getTimestamp("createdAtClient") } returns Timestamp(Date(1_700_000_000_000L))
+        every { doc.getLong("revisionCliente") } returns 2L
 
         val resultado = repo.obtenerJornadaAbierta("usr-1")
 
@@ -148,6 +149,7 @@ class JornadaRepositoryImplTest {
         assertEquals("jornada-abierta-uuid", jornada?.uuid)
         assertEquals(EstadoJornada.ABIERTA, jornada?.estado)
         assertTrue(jornada?.estaAbierta == true)
+        assertEquals(2L, jornada?.revisionCliente)
     }
 
     @Test

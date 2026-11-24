@@ -36,7 +36,8 @@ class JornadaRepositoryImpl @Inject constructor(
             createdAtClientMillis = jornada.createdAtClientMillis,
             userId = jornada.userId,
             deviceId = jornada.deviceId,
-            zona = jornada.zona
+            zona = jornada.zona,
+            revisionCliente = jornada.revisionCliente
         )
 
         val datos = mutableMapOf<String, Any?>(
@@ -195,6 +196,8 @@ class JornadaRepositoryImpl @Inject constructor(
             val zona = doc.getString("zona") ?: ""
             val createdAtClientMillis = doc.getTimestamp("createdAtClient")?.toDate()?.time
                 ?: (doc.getLong("createdAtClient") ?: System.currentTimeMillis())
+            val revisionCliente = doc.getLong(MetadatosControl.REVISION_CLIENTE)
+                ?: MetadatosControl.REVISION_INICIAL
 
             return Jornada(
                 uuid = uuid,
@@ -217,7 +220,8 @@ class JornadaRepositoryImpl @Inject constructor(
                 userId = userId,
                 deviceId = deviceId,
                 zona = zona,
-                createdAtClientMillis = createdAtClientMillis
+                createdAtClientMillis = createdAtClientMillis,
+                revisionCliente = revisionCliente
             )
         }
     }

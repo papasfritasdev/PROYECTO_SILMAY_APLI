@@ -75,7 +75,8 @@ function control(uuid: string, userId: string, zona: string = ZONA): DocumentDat
     syncedAtServer: serverTimestamp(),
     userId,
     deviceId: "device-test-01",
-    zona
+    zona,
+    revisionCliente: 1
   };
 }
 
@@ -101,9 +102,10 @@ function jornadaAbierta(uuid: string, userId = "op1", zona = ZONA): DocumentData
   };
 }
 
-function jornadaCerrada(uuid: string, userId = "op1"): DocumentData {
+function jornadaCerrada(uuid: string, userId = "op1", revisionCliente = 1): DocumentData {
   return {
     ...jornadaAbierta(uuid, userId),
+    revisionCliente,
     horaSalida: ts(0),
     horometroFinal: 1258.0,
     horasBrutas: 8.0,
@@ -347,9 +349,41 @@ describe("jornadas", () => {
     );
   });
 
-  it("el titular cierra su jornada abierta", async () => {
+  it("el titular cierra su jornada abierta (revisionCliente + 1)", async () => {
     await sembrar(`jornadas/${UUID_A}`, { ...jornadaAbierta(UUID_A), syncedAtServer: ts(0) });
-    await assertSucceeds(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaCerrada(UUID_A)));
+    await assertSucceeds(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaCerrada(UUID_A, "op1", 2))
+    );
+  });
+
+  it("HT-13: el alta exige revisionCliente == 1", async () => {
+    await assertFails(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), revisionCliente: 2 })
+    );
+    const { revisionCliente: _omitida, ...sinRevision } = jornadaAbierta(UUID_A);
+    await assertFails(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), sinRevision));
+  });
+
+  it("HT-13: una actualización sin incrementar la revisión se rechaza", async () => {
+    await sembrar(`jornadas/${UUID_A}`, { ...jornadaAbierta(UUID_A), syncedAtServer: ts(0) });
+    await assertFails(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaCerrada(UUID_A, "op1", 1))
+    );
+  });
+
+  it("HT-13: una actualización que salta revisiones se rechaza", async () => {
+    await sembrar(`jornadas/${UUID_A}`, { ...jornadaAbierta(UUID_A), syncedAtServer: ts(0) });
+    await assertFails(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaCerrada(UUID_A, "op1", 3))
+    );
+  });
+
+  it("HT-13: una jornada anterior a HT-13 (sin revisionCliente) se cierra con revisión 2", async () => {
+    const { revisionCliente: _omitida, ...previa } = jornadaAbierta(UUID_A);
+    await sembrar(`jornadas/${UUID_A}`, { ...previa, syncedAtServer: ts(0) });
+    await assertSucceeds(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaCerrada(UUID_A, "op1", 2))
+    );
   });
 
   it("una jornada cerrada es inmutable desde el móvil", async () => {
@@ -370,19 +404,26 @@ describe("jornadas", () => {
   it("al actualizar no se pueden alterar campos inmutables (maquinaId, horometroInicial)", async () => {
     await sembrar(`jornadas/${UUID_A}`, { ...jornadaAbierta(UUID_A), syncedAtServer: ts(0) });
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), maquinaId: "EX-02" })
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
+        ...jornadaAbierta(UUID_A),
+        maquinaId: "EX-02",
+        revisionCliente: 2
+      })
     );
     await assertFails(
       setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
         ...jornadaAbierta(UUID_A),
-        horometroInicial: 1000
+        horometroInicial: 1000,
+        revisionCliente: 2
       })
     );
   });
 
   it("otro operador no puede modificar una jornada ajena", async () => {
     await sembrar(`jornadas/${UUID_A}`, { ...jornadaAbierta(UUID_A), syncedAtServer: ts(0) });
-    await assertFails(setDoc(doc(db("op2"), `jornadas/${UUID_A}`), jornadaCerrada(UUID_A)));
+    await assertFails(
+      setDoc(doc(db("op2"), `jornadas/${UUID_A}`), jornadaCerrada(UUID_A, "op1", 2))
+    );
   });
 
   it("lectura: titular, supervisor de su zona, contador y admin", async () => {
@@ -411,6 +452,15 @@ describe("jornadas", () => {
 describe("despachos", () => {
   it("el operador registra un despacho válido en estado pendiente", async () => {
     await assertSucceeds(setDoc(doc(db("op1"), `despachos/${UUID_A}`), despacho(UUID_A)));
+  });
+
+  it("HT-13: despachos y gastos se crean con revisionCliente == 1", async () => {
+    await assertFails(
+      setDoc(doc(db("op1"), `despachos/${UUID_A}`), { ...despacho(UUID_A), revisionCliente: 2 })
+    );
+    await assertFails(
+      setDoc(doc(db("op1"), `gastos/${UUID_A}`), { ...gasto(UUID_A), revisionCliente: 0 })
+    );
   });
 
   it("rechaza cantidad <= 0 y valorUSD <= 0", async () => {

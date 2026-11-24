@@ -14,6 +14,7 @@ Este documento define las 12 colecciones de Cloud Firestore en la región `south
   - `userId` (string): UID del usuario autenticado autor del registro.
   - `deviceId` (string): Identificador único del dispositivo móvil emisor.
   - `zona` (string): Zona operativa heredada de la asignación del usuario (`zonaAsignada`).
+  - `revisionCliente` (integer, HT-13): número de escrituras del móvil sobre el documento: `1` al crearlo y exactamente `+1` en cada actualización (las Security Rules lo exigen). Permite detectar tras sincronizar una actualización rechazada (revisión del servidor menor que la escrita). Los documentos anteriores a HT-13 no lo tienen y equivalen a `1`; Cloud Functions no lo modifica.
 
 ---
 
@@ -58,7 +59,7 @@ Registro de turnos de maquinaria pesada.
   - `severidad` (string enum | null): `'leve' | 'moderada' | 'critica'`.
   - `descripcion` (string | null): Descripción detallada (mínimo 10 caracteres si es falla).
   - `coordenadas` (map | null): `{ lat: number, lng: number }` capturadas puntualmente.
-- Campos de control: `userId`, `deviceId`, `zona`, `createdAtClient`, `syncedAtServer`.
+- Campos de control: `userId`, `deviceId`, `zona`, `createdAtClient`, `syncedAtServer`, `revisionCliente`.
 
 ### 2.3 Colección `despachos`
 Registro offline de ventas y salidas de material pétreo.
@@ -76,7 +77,7 @@ Registro offline de ventas y salidas de material pétreo.
 - `validadoPor` (string | null): UID del Contador que revisó el registro.
 - `fechaValidacion` (timestamp | null): Fecha de la validación contable.
 - `comentarioValidacion` (string | null): Justificación (obligatoria si es `'observado'`).
-- Campos de control: `userId`, `deviceId`, `zona`, `createdAtClient`, `syncedAtServer`.
+- Campos de control: `userId`, `deviceId`, `zona`, `createdAtClient`, `syncedAtServer`, `revisionCliente`.
 
 ### 2.4 Colección `gastos`
 Captura de egresos de campo.
@@ -89,7 +90,7 @@ Captura de egresos de campo.
 - `fechaHora` (timestamp): Momento del desembolso.
 - `estadoValidacion` (string enum): `'pendiente' | 'validado' | 'observado'`.
 - `validadoPor` (string | null), `fechaValidacion` (timestamp | null), `comentarioValidacion` (string | null).
-- Campos de control: `userId`, `deviceId`, `zona`, `createdAtClient`, `syncedAtServer`.
+- Campos de control: `userId`, `deviceId`, `zona`, `createdAtClient`, `syncedAtServer`, `revisionCliente`.
 
 ### 2.5 Colección `maquinaria`
 Inventario unificado de equipos pesados y volquetas.

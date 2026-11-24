@@ -27,7 +27,9 @@ data class Jornada(
     val userId: String,
     val deviceId: String,
     val zona: String,
-    val createdAtClientMillis: Long = System.currentTimeMillis()
+    val createdAtClientMillis: Long = System.currentTimeMillis(),
+    /** Número de escrituras del móvil sobre esta jornada (HT-13): 1 al abrirla, +1 por cambio. */
+    val revisionCliente: Long = MetadatosControl.REVISION_INICIAL
 ) {
     val estaAbierta: Boolean get() = estado == EstadoJornada.ABIERTA
     val estaCerrada: Boolean get() = estado == EstadoJornada.CERRADA

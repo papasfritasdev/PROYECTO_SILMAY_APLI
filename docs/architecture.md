@@ -104,7 +104,7 @@ SILMAY/
 - **ADR-0001 (Monorepo):** Repositorio único en Git para asegurar trazabilidad unificada y contratos compartidos en cada sprint.
 - **ADR-0002 (Stack Tecnológico):** Kotlin nativo + Jetpack Compose para móvil; React 18 + TypeScript para web; Cloud Functions en Node.js.
 - **ADR-0003 (Gestión de Identidad y RBAC):** Firebase Auth con Custom Claims inyectados autoritativamente desde el servidor.
-- **ADR-0004 (Estrategia Offline-First):** Persistencia nativa en disco del SDK de Firestore como mecanismo primario validado en HT-06 (alternativa de contingencia: Room + WorkManager).
+- **ADR-0004 (Estrategia Offline-First):** Persistencia nativa en disco del SDK de Firestore como mecanismo primario validado en HT-06 (alternativa de contingencia: Room + WorkManager). **Revisión Sprint 4 (HT-13):** el SDK sigue siendo la cola FIFO persistente, pero solo transmite mientras el proceso vive; se añade WorkManager como disparador en segundo plano (`SincronizacionWorker`: trabajo único tras cada guardado + periódico de 15 min, ambos con restricción de red y backoff exponencial) para sincronizar y conciliar sin abrir la app, respetando Doze y los reinicios del dispositivo.
 - **ADR-0005 (Idempotencia en Sincronización):** Generación de UUID v4 en el cliente como Document ID y mutación obligatoria mediante `set()` para evitar duplicados.
 - **ADR-0006 (Cuatro Roles de Usuario):** Segregación formal de perfiles: Operador, Supervisor, Contador y Administrador.
 - **ADR-0007 (Deducciones Embebidas):** La jornada es un documento único con arreglo de mapas embebido para tiempos improductivos, eliminando subcolecciones.

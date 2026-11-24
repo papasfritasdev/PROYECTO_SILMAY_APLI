@@ -20,6 +20,9 @@ import ec.silmay.app.data.sync.BitacoraPendientes
 import ec.silmay.app.data.sync.BitacoraPendientesPreferencias
 import ec.silmay.app.data.sync.ConciliadorSincronizacion
 import ec.silmay.app.data.sync.ConnectivityNetworkMonitor
+import ec.silmay.app.data.sync.EjecutorSincronizacion
+import ec.silmay.app.data.sync.ProgramadorSincronizacion
+import ec.silmay.app.data.sync.ProgramadorSincronizacionWorkManager
 import ec.silmay.app.data.sync.GeneradorUuidV4
 import ec.silmay.app.data.sync.RelojSistema
 import ec.silmay.app.domain.repository.AuditoriaRechazosRepository
@@ -103,11 +106,23 @@ object SyncModule {
 
     @Provides
     @Singleton
+    fun provideProgramadorSincronizacion(@ApplicationContext context: Context): ProgramadorSincronizacion =
+        ProgramadorSincronizacionWorkManager(context)
+
+    @Provides
+    @Singleton
+    fun provideEjecutorSincronizacion(conciliador: ConciliadorSincronizacion): EjecutorSincronizacion =
+        EjecutorSincronizacion(conciliador)
+
+    @Provides
+    @Singleton
     fun provideRegistroOperativoRepository(
         firestore: FirebaseFirestore,
         bitacora: BitacoraPendientes,
-        conciliador: ConciliadorSincronizacion
-    ): RegistroOperativoRepository = FirestoreRegistroOperativoRepository(firestore, bitacora, conciliador)
+        conciliador: ConciliadorSincronizacion,
+        programador: ProgramadorSincronizacion
+    ): RegistroOperativoRepository =
+        FirestoreRegistroOperativoRepository(firestore, bitacora, conciliador, programador)
 
     @Provides
     @Singleton

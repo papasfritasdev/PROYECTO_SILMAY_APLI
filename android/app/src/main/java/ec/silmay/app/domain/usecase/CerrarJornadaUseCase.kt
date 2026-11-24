@@ -68,7 +68,8 @@ class CerrarJornadaUseCase(
             observaciones = params.observaciones?.trim()?.ifBlank { null },
             deducciones = params.deducciones,
             tieneFallaCritica = calculo.tieneFallaCritica,
-            estado = EstadoJornada.CERRADA
+            estado = EstadoJornada.CERRADA,
+            revisionCliente = jornadaActual.revisionCliente + 1
         )
 
         return when (val guardado = jornadaRepository.guardarJornada(jornadaCerrada)) {

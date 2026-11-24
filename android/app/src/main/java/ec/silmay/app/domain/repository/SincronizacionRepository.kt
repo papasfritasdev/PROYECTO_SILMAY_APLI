@@ -1,5 +1,6 @@
 package ec.silmay.app.domain.repository
 
+import ec.silmay.app.domain.model.RegistroRechazado
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -24,4 +25,10 @@ interface SincronizacionRepository {
      * para el usuario indicado (HU-08 CA1).
      */
     fun observarPendientes(userId: String): Flow<Int>
+
+    /**
+     * Flujo reactivo de los registros del usuario que el servidor rechazó al sincronizar,
+     * para mostrarlos con estado "Rechazado" (HU-08 CA3).
+     */
+    fun observarRechazados(userId: String): Flow<List<RegistroRechazado>>
 }

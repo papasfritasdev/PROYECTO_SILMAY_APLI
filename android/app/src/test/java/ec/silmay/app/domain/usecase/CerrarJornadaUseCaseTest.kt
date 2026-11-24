@@ -65,6 +65,8 @@ class CerrarJornadaUseCaseTest {
         assertEquals(7.0, cerrada.horasEfectivas!!, 0.01)
         assertEquals(7.5, cerrada.deltaHorometro!!, 0.01)
         assertEquals("Operación sin novedades", cerrada.observaciones)
+        // HT-13: el cierre es la segunda escritura del móvil sobre la jornada.
+        assertEquals(2L, cerrada.revisionCliente)
 
         coVerify(exactly = 1) { jornadaRepository.guardarJornada(any()) }
     }
