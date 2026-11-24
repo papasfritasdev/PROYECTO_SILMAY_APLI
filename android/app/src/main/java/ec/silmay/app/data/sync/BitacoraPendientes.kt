@@ -81,6 +81,9 @@ interface BitacoraPendientes {
     fun listarRechazados(): List<RegistroRechazado>
     fun observarRechazados(): Flow<List<RegistroRechazado>>
 
+    /** Quita un rechazo ya revisado por el usuario (HU-20). */
+    fun descartarRechazado(rechazo: RegistroRechazado)
+
     /** Momento en que el servidor confirmó por última vez escrituras de este dispositivo. */
     fun registrarSincronizacion(momentoMillis: Long)
     fun observarUltimaSincronizacion(): Flow<Long?>
@@ -146,6 +149,17 @@ class BitacoraPendientesPreferencias(
         preferencias.edit(commit = true) {
             putStringSet(CLAVE_PENDIENTES, sinPendiente(pendiente))
             putStringSet(CLAVE_RECHAZADOS, leer(CLAVE_RECHAZADOS) + rechazado.serializar())
+        }
+        publicar()
+    }
+
+    @Synchronized
+    override fun descartarRechazado(rechazo: RegistroRechazado) {
+        preferencias.edit(commit = true) {
+            putStringSet(
+                CLAVE_RECHAZADOS,
+                leer(CLAVE_RECHAZADOS).filterNot { deserializarRechazado(it) == rechazo }.toSet()
+            )
         }
         publicar()
     }

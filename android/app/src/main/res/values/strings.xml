@@ -175,6 +175,33 @@
     <string name="desactivada_indicacion">No puede crear registros nuevos. Entregue el equipo a la administración de SILMAY para revisar los pendientes.</string>
     <string name="desactivada_reingresar">Iniciar sesión si su cuenta fue reactivada</string>
 
+    <!-- Mis registros (HU-20) -->
+    <string name="registros_titulo">Mis registros</string>
+    <string name="registros_alcance">Lo capturado en este equipo en los últimos %1$d días y su estado de envío.</string>
+    <string name="registros_filtro">Mostrar</string>
+    <string name="registros_filtro_todos">Todos (%1$d)</string>
+    <string name="registros_filtro_pendientes">Pendientes (%1$d)</string>
+    <string name="registros_filtro_rechazados">Rechazados (%1$d)</string>
+    <string name="registros_filtro_enviados">Enviados (%1$d)</string>
+    <string name="registros_vacio_titulo">Sin registros</string>
+    <string name="registros_vacio_mensaje">No hay registros con este estado en los últimos días.</string>
+    <string name="registros_enviar_ahora">Enviar pendientes ahora</string>
+    <string name="registros_tipo_jornada">Jornada</string>
+    <string name="registros_tipo_despacho">Despacho</string>
+    <string name="registros_tipo_gasto">Gasto</string>
+    <string name="registros_tipo_cierre">Cierre de caja</string>
+    <string name="registros_jornada_abierta">Jornada en curso</string>
+    <string name="registros_jornada_horas">%1$s h efectivas</string>
+    <string name="registros_cierre_diferencia">Diferencia: %1$s</string>
+    <string name="registros_rechazo_alta">El servidor no aceptó este registro y no se guardó. Ya quedó en la auditoría: si corresponde, vuelva a registrarlo o informe a su supervisor.</string>
+    <string name="registros_rechazo_actualizacion">El servidor no aceptó el último cambio de este registro; conserva su versión anterior. Ya quedó en la auditoría: informe a su supervisor.</string>
+    <string name="registros_descartar">Quitar de la lista</string>
+    <string name="registros_descartar_titulo">¿Quitar el rechazo de la lista?</string>
+    <string name="registros_descartar_mensaje">Hágalo solo si ya lo revisó. El rechazo sigue registrado en la auditoría del servidor.</string>
+    <string name="registros_descartar_confirmar">Quitar</string>
+    <string name="menu_modulo_registros">Mis registros</string>
+    <string name="menu_detalle_registros">Pendientes, enviados y rechazados</string>
+
     <!-- Cierre de caja (HU-19) -->
     <string name="caja_titulo">Cierre de caja</string>
     <string name="caja_fecha">Día %1$s</string>
@@ -213,6 +240,7 @@
     <string name="sync_revise_registros">revise sus registros</string>
     <string name="sync_ultimo_envio">último envío %1$s</string>
     <string name="sync_accion">Sincronizar ahora</string>
+    <string name="sync_accion_registros">Ver mis registros</string>
     <plurals name="sync_pendientes">
         <item quantity="one">%1$d pendiente</item>
         <item quantity="other">%1$d pendientes</item>

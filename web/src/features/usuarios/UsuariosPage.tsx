@@ -83,6 +83,7 @@ export function UsuariosPage() {
           Cargando usuarios…
         </p>
       ) : (
+        <div className="tabla-contenedor">
         <table className="tabla">
           <thead>
             <tr>
@@ -135,6 +136,7 @@ export function UsuariosPage() {
             })}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );

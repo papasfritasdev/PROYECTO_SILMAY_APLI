@@ -40,6 +40,11 @@ class SincronizacionRepositoryImpl(
             EstadoSincronizacion(pendientes, rechazados.size, ultima)
         }.distinctUntilChanged()
 
+    override fun observarPendientesIds(userId: String): Flow<Set<String>> =
+        bitacora.observar().map { lista -> lista.filter { it.userId == userId }.mapTo(HashSet()) { it.uuid } }
+
+    override fun descartarRechazado(rechazo: RegistroRechazado) = bitacora.descartarRechazado(rechazo)
+
     override fun solicitarSincronizacion() {
         conciliador.solicitar()
         programador.programarInmediata()

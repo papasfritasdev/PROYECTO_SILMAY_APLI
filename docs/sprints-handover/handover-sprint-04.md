@@ -1,12 +1,12 @@
 # Informe de Relevo Técnico — Sprint 4: Control sistémico, rendición de cuentas y sincronización en segundo plano
 
-> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–7 de 9 completadas.**
+> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–8 de 9 completadas.**
 
 - **Período:** 11/12/2026 – 24/12/2026 (trabajo iniciado el 24/11/2026)
 - **Desarrollador responsable:** Alejandro (`AlejandroR9AlphaCore`) con Claude Code; revisión y merge: Bryan (`papasfritasdev`)
 - **Asistente IA utilizado:** Claude Code (Opus 5.5)
 - **Puntos:** 42 comprometidos (sobre una capacidad de ~25, aceptado por el usuario). Fuente: `docs/sprints-handover/revision-sprint-03.md` §10.
-- **Puntos completados:** 34 / 42 (HU-20 suma 8 al cerrar la Fase 8)
+- **Puntos completados:** 42 / 42 (la auditoría total de la Fase 9 no suma puntos)
 
 ---
 
@@ -21,7 +21,7 @@
 | 5 | HU-06 | Gastos diarios | 3 | ✅ Completada | `feature/sp4-gastos` |
 | 6 | HU-19 | Cierre de caja diario | 5 | ✅ Completada | `feature/sp4-cierre-caja` |
 | 7 | HU-17 | Sesión offline segura | 5 | ✅ Completada | `feature/sp4-sesion-segura` |
-| 8 | HU-20b | Rediseño de móvil y web | 8 | Pendiente | `feature/sp4-rediseno-ux` |
+| 8 | HU-20b | Rediseño de móvil y web | 8 | ✅ Completada | `feature/sp4-rediseno-ux` |
 | 9 | — | Auditoría total del sprint | — | Pendiente | — |
 
 **Diferido al Sprint 5:**
@@ -196,6 +196,22 @@
 - **Mensajes:** MSG-29 a MSG-34, pendientes de aprobación (D-8).
 - **Docs:** `firebase-schema` §2.1, §2.11 y §2.14; `sync-protocol` §5; `cloud-functions`; `messages-catalog`.
 
+### Fase 8: HU-20b ("Mis registros" en el móvil y rediseño web)
+- **Móvil, "Mis registros":**
+  - Dominio: `RegistroPropio`, `EstadoEnvio`, `EntradaRegistro` (`Guardado` o `RechazoSinDatos`) y `ClasificadorRegistros`. El rechazo prevalece sobre el pendiente; un alta rechazada se lista con la constancia de la bitácora porque el SDK revierte el documento.
+  - `ConsultarMisRegistrosUseCase`: últimos 7 días operativos; se recalcula cuando cambia la bitácora.
+  - Datos: `MisRegistrosRepositoryImpl`, que lee la caché local (funciona sin red) con nombres de material del catálogo. `SincronizacionRepository.observarPendientesIds` y `descartarRechazado`; `BitacoraPendientes.descartarRechazado`.
+  - Pantalla `MisRegistrosScreen`: filtros con conteo, tarjetas con icono, etiqueta de estado (icono + texto), explicación del rechazo y "Quitar de la lista" con confirmación. Módulo en el menú.
+  - Con rechazados, **la barra de sincronización abre "Mis registros"** (`DatosBarraSincronizacion.onVerRegistros`), como pide la guía §5.
+- **Web, rediseño corporativo** (guía aprobada):
+  - `styles.css` reescrito con tokens: paleta Roca, acero y señalización; Barlow Semi Condensed + Inter **autoalojadas** en `public/fonts`, con sus licencias.
+  - Menú lateral `grafito-800` con logotipo, iconos Material Symbols (los mismos trazos del móvil, `src/ui/Icono.tsx`) e indicador ámbar del módulo activo.
+  - Inicio con tarjetas de módulo y estado vacío para los módulos futuros.
+  - Login con banda de marca; tablas con cabecera `acero-700`, filas de 48 px, cifras a la derecha y semáforo de flota con texto (operativa en verde, mantenimiento en ámbar, inactiva en rojo).
+  - Formato `2 500,0 h` igual al del móvil (`src/ui/formatos.ts`).
+  - Foco visible de doble anillo; diseño adaptable bajo 900 px.
+  - Se mantuvieron los nombres de clase, así que las páginas existentes no cambiaron su lógica.
+
 ---
 
 ## 3. Contratos de datos y esquema Firestore
@@ -345,6 +361,31 @@
 - La caducidad CA1 se verificó con pruebas unitarias del reloj: esperar 72 h en el AVD no es viable. Usa la hora confiable de HU-18, y con el reloj del equipo atrasado bloquea.
 - Lo capturado **después** de la baja, o con el token ya vencido, no puede subir: las reglas lo rechazan o el SDK no tiene credenciales. Queda en el equipo, que la pantalla pide entregar a la administración. Una reactivación temporal permite enviarlo y queda marcado en `revisionesCuenta`.
 - Si otro usuario inicia sesión en el mismo equipo, el estado local de la cuenta anterior se reemplaza. Sus escrituras pendientes siguen en la cola del SDK de esa cuenta.
+
+### Fase 8 (24/11/2026)
+
+| Verificación | Resultado |
+| :--- | :--- |
+| Android unit | **297/297** (+8: clasificador, consulta reactiva, ViewModel, descarte en bitácora) |
+| Cobertura del dominio | **97,3 %** de líneas |
+| Instrumentadas | **20/20** (+1: la barra con rechazados abre "Mis registros") |
+| Web | **113/113** pruebas, `tsc` sin errores, `vite build` correcto |
+| Recorrido en el AVD | Gasto **sin red** → "Mis registros" lo muestra **Pendiente** → la zona cambia en el servidor → red de vuelta → el alta es **rechazada** (auditada como `PERMISSION_DENIED`) y aparece **Rechazado** con su explicación → tocar la barra abre "Mis registros" → "Quitar de la lista" con confirmación → "Sin registros · Todo sincronizado" |
+| Recorrido web (Chrome sin interfaz vía CDP, 1440 px y 820 px) | Login, inicio, maquinaria, usuarios y módulo pendiente. Ningún control < 40 px ni botón sin nombre accesible |
+| Contraste WCAG (calculado) | Texto ≥ 5,58:1 en todos los pares nuevos (menú 11,9; estados 5,6–6,8; cabecera de tabla 13,4; deshabilitado 6,5). Foco: basalto 18:1 sobre arena y ámbar 8,9:1 sobre grafito |
+
+**Hallazgos de la auditoría corregidos antes del commit:**
+1. **La prueba de paridad del catálogo de mensajes web fallaba desde la Fase 4:** MSG-19 a MSG-34 estaban en `messages-catalog.md` pero no en `web/src/domain/constants/messages.ts`. Las auditorías de las Fases 4 a 7 no corrieron la suite web, y la Fase 9 la incluye siempre. Corregido; los mensajes quedan pendientes de aprobación (D-8).
+2. **Foco ámbar sobre fondo claro: 1,63:1**, por debajo del 3:1 de WCAG 1.4.11. Ahora es un doble anillo con contorno basalto.
+3. **Tabla de maquinaria:** la columna de acciones se cortaba en 1440 px; `display: flex` en la celda rompía la tabla; "PBA-1234" se partía en el guion. Corregido con celdas en una línea, contenedor desplazable y acciones como celda de tabla.
+4. **En pantalla angosta**, el menú lateral reservaba unos 200 px vacíos (la grilla estiraba la fila); **en el login**, la tarjeta se estiraba a toda la altura.
+5. **"Requiere mantenimiento" se mostraba en verde.** El semáforo pasa a ámbar, con texto.
+6. **Las horas salían como `2500.0 h`.** Ahora usan el formato de RNF-24 (`2 500,0 h`), con la misma regla de redondeo que el móvil.
+
+**Limitaciones:**
+- Un alta rechazada solo conserva en el equipo su colección, ID y momento: el SDK revierte el documento. La tarjeta muestra "Gasto · 7210B35D" sin monto. Guardar un resumen en la bitácora al capturar quedaría para el Sprint 5.
+- "Mis registros" muestra lo guardado en **este** equipo; la vista consolidada por operador es web (monitoreo, Sprint 5).
+- La verificación con Accessibility Scanner y axe (guía §9) se sustituyó por pruebas automáticas equivalentes: tamaños mínimos, nombres accesibles y contraste calculado. Conviene una pasada manual con esas herramientas antes de la entrega.
 
 ---
 

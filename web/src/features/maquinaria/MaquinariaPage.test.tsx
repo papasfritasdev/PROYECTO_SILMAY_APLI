@@ -42,8 +42,8 @@ describe('MaquinariaPage (HU-09)', () => {
 
     const tabla = await screen.findByRole('table');
     expect(within(tabla).getByText('EX-01')).toBeTruthy();
-    expect(within(tabla).getAllByText('1100.0 h')).toHaveLength(2);
-    expect(within(tabla).getAllByText('1250.0 h')).toHaveLength(2);
+    expect(within(tabla).getAllByText('1 100,0 h')).toHaveLength(2);
+    expect(within(tabla).getAllByText('1 250,0 h')).toHaveLength(2);
     expect(within(tabla).getByText('Inactiva')).toBeTruthy();
   });
 
@@ -55,7 +55,7 @@ describe('MaquinariaPage (HU-09)', () => {
     expect(botonGuardar().disabled).toBe(true);
     completarVolqueta();
 
-    expect(screen.getByText('620.5 h')).toBeTruthy();
+    expect(screen.getByText('620,5 h')).toBeTruthy();
     fireEvent.click(botonGuardar());
 
     await waitFor(() => expect(repo.registradas).toHaveLength(1));

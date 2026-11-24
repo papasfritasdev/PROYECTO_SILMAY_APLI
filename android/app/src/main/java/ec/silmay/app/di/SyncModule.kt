@@ -31,6 +31,8 @@ import ec.silmay.app.data.sync.ProgramadorSincronizacionWorkManager
 import ec.silmay.app.data.sync.GeneradorUuidV4
 import ec.silmay.app.data.sync.RelojSistema
 import ec.silmay.app.data.sync.TareasAlConectar
+import ec.silmay.app.data.repository.MisRegistrosRepositoryImpl
+import ec.silmay.app.domain.usecase.ConsultarMisRegistrosUseCase
 import ec.silmay.app.data.seguridad.AlmacenSesionKeystore
 import ec.silmay.app.data.seguridad.CifradorKeystore
 import ec.silmay.app.data.seguridad.ProtectorPinPbkdf2
@@ -219,6 +221,23 @@ object SyncModule {
         // Sin código de error conocido se exige el login con red; un logout voluntario ya borró el estado.
         alPerderSesion = { uid -> gestorSesion.aplicarRevalidacion(uid, ResultadoRevalidacion.Revocada) },
         relojMonotonicoMs = SystemClock::elapsedRealtime
+    )
+
+    // ------------------------------------------------------------ HU-20: mis registros
+
+    @Provides
+    @Singleton
+    fun provideConsultarMisRegistros(
+        firestore: FirebaseFirestore,
+        catalogoRepository: CatalogoRepository,
+        authRepository: AuthRepository,
+        sincronizacionRepository: SincronizacionRepository,
+        reloj: RelojConfiable
+    ): ConsultarMisRegistrosUseCase = ConsultarMisRegistrosUseCase(
+        authRepository,
+        MisRegistrosRepositoryImpl(firestore, catalogoRepository),
+        sincronizacionRepository,
+        reloj
     )
 
     // ------------------------------------------------------------ HU-17: sesión offline segura

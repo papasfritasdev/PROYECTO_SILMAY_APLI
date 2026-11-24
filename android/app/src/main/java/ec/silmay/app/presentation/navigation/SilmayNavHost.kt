@@ -27,6 +27,8 @@ import ec.silmay.app.presentation.jornada.JornadaEnCursoScreen
 import ec.silmay.app.presentation.jornada.JornadaViewModel
 import ec.silmay.app.presentation.login.LoginScreen
 import ec.silmay.app.presentation.pin.DesenlacePin
+import ec.silmay.app.presentation.registros.MisRegistrosScreen
+import ec.silmay.app.presentation.registros.MisRegistrosViewModel
 import ec.silmay.app.presentation.pin.ModoPin
 import ec.silmay.app.presentation.pin.PinScreen
 import ec.silmay.app.presentation.pin.PinViewModel
@@ -45,6 +47,7 @@ object Rutas {
     const val DESPACHO = "despacho"
     const val GASTOS = "gastos"
     const val CAJA = "caja"
+    const val REGISTROS = "mis-registros"
     const val PIN = "pin"
     const val PIN_CREAR = "pin-crear"
     const val DESACTIVADA = "cuenta-desactivada"
@@ -93,7 +96,16 @@ fun SilmayNavHost(
     val esOnline by sesionViewModel.esOnline.collectAsState()
     val estadoSync by sesionViewModel.estadoSincronizacion.collectAsState()
     val datosBarra = if (estado is SesionUiState.Autenticada || estado is SesionUiState.CuentaDesactivada) {
-        DatosBarraSincronizacion(esOnline, estadoSync, sesionViewModel::forzarSincronizacion)
+        DatosBarraSincronizacion(
+            online = esOnline,
+            estado = estadoSync,
+            onVerRegistros = if (estado is SesionUiState.Autenticada) {
+                { navController.navigate(Rutas.REGISTROS) { launchSingleTop = true } }
+            } else {
+                null
+            },
+            onSincronizar = sesionViewModel::forzarSincronizacion
+        )
     } else {
         null
     }
@@ -171,6 +183,7 @@ private fun GrafoSilmay(
                             R.string.menu_modulo_despachos -> navController.navigate(Rutas.DESPACHO)
                             R.string.menu_modulo_gastos -> navController.navigate(Rutas.GASTOS)
                             R.string.menu_modulo_caja -> navController.navigate(Rutas.CAJA)
+                            R.string.menu_modulo_registros -> navController.navigate(Rutas.REGISTROS)
                         }
                     }
                 )
@@ -190,6 +203,10 @@ private fun GrafoSilmay(
                     onVolver = { navController.popBackStack() }
                 )
             }
+        }
+        composable(Rutas.REGISTROS) {
+            val registrosViewModel: MisRegistrosViewModel = hiltViewModel()
+            MisRegistrosScreen(viewModel = registrosViewModel, onVolver = { navController.popBackStack() })
         }
         composable(Rutas.CAJA) {
             val cajaViewModel: CierreCajaViewModel = hiltViewModel()

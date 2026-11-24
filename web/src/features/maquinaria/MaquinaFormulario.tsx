@@ -4,6 +4,7 @@ import { calcularProximoMantenimiento } from '../../domain/fleet/flota';
 import { TIPOS_EQUIPO, type FormularioMaquina, type Maquina, type TipoEquipo } from '../../domain/model/Maquina';
 import type { ResultadoMaquina } from '../../domain/usecase/GestionarMaquinariaUseCase';
 import { construirMaquina, validarCambios, type CampoMaquina } from '../../domain/validation/validarMaquina';
+import { formatoHoras } from '../../ui/formatos';
 import { ETIQUETA_TIPO_EQUIPO } from '../panel/etiquetas';
 
 type CampoTexto = Exclude<CampoMaquina, 'tipoEquipo'>;
@@ -140,7 +141,7 @@ export function MaquinaFormulario({ maquina, onRegistrar, onEditar, onCancelar }
       </div>
 
       <p className="formulario__calculo" aria-live="polite">
-        Próximo mantenimiento: <strong>{proximo !== null ? `${proximo} h` : '—'}</strong>
+        Próximo mantenimiento: <strong>{proximo !== null ? formatoHoras(proximo) : '—'}</strong>
       </p>
 
       {error && (

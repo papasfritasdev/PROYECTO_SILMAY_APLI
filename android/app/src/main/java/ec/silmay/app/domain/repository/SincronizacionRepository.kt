@@ -38,4 +38,13 @@ interface SincronizacionRepository {
 
     /** Pide sincronizar ya: envío en segundo plano y verificación de lo pendiente (HU-08 CA1). */
     fun solicitarSincronizacion()
+
+    /** UUIDs del usuario cuya escritura aún no se verificó en el servidor ("Mis registros"). */
+    fun observarPendientesIds(userId: String): Flow<Set<String>>
+
+    /**
+     * Quita un rechazo de la lista una vez revisado (HU-20). Ya quedó auditado en el servidor
+     * (`registrarRechazo`), así que descartarlo del equipo no pierde la evidencia.
+     */
+    fun descartarRechazado(rechazo: RegistroRechazado)
 }

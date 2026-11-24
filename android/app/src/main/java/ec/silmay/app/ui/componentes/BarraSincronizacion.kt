@@ -73,12 +73,13 @@ fun BarraSincronizacion(datos: DatosBarraSincronizacion, modifier: Modifier = Mo
         }
     }
 
+    val verRegistros = datos.onVerRegistros.takeIf { datos.tono == TonoSincronizacion.RECHAZADOS }
     ContenidoBarra(
         texto = partes.joinToString(" · "),
         icono = icono,
         colores = colores,
-        etiquetaAccion = stringResource(R.string.sync_accion),
-        onClick = datos.onSincronizar,
+        etiquetaAccion = stringResource(if (verRegistros != null) R.string.sync_accion_registros else R.string.sync_accion),
+        onClick = verRegistros ?: datos.onSincronizar,
         modifier = modifier
     )
 }

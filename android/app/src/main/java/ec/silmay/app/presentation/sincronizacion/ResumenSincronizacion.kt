@@ -29,6 +29,8 @@ fun tonoSincronizacion(online: Boolean, estado: EstadoSincronizacion): TonoSincr
 data class DatosBarraSincronizacion(
     val online: Boolean,
     val estado: EstadoSincronizacion,
+    /** HU-20: con rechazados, tocar la barra abre "Mis registros" en lugar de sincronizar. */
+    val onVerRegistros: (() -> Unit)? = null,
     val onSincronizar: () -> Unit
 ) {
     val tono: TonoSincronizacion get() = tonoSincronizacion(online, estado)

@@ -144,4 +144,17 @@ class PersistenciaLocalTest {
         // Persistido: una instancia nueva (reinicio de la app) lee el mismo valor.
         assertEquals(42L, BitacoraPendientesPreferencias(prefs).observarUltimaSincronizacion().first())
     }
+
+    @Test
+    fun `HU-20 descartar un rechazo revisado lo quita solo a el y persiste`() {
+        val prefs = PreferenciasEnMemoria()
+        val bitacora = BitacoraPendientesPreferencias(prefs)
+        bitacora.marcarRechazado(PendienteSync("u", "gastos", "a"), 100L)
+        bitacora.marcarRechazado(PendienteSync("u", "gastos", "b"), 300L)
+        val a = bitacora.listarRechazados().single { it.uuid == "a" }
+
+        bitacora.descartarRechazado(a)
+
+        assertEquals(listOf("b"), BitacoraPendientesPreferencias(prefs).listarRechazados().map { it.uuid })
+    }
 }

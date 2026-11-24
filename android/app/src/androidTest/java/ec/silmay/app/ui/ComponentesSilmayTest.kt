@@ -95,6 +95,28 @@ class ComponentesSilmayTest {
     }
 
     @Test
+    fun barraConRechazadosAbreMisRegistrosYSinRechazadosSincroniza() {
+        var estado by mutableStateOf(EstadoSincronizacion(rechazados = 1))
+        var vistas = 0
+        var sincronizaciones = 0
+        regla.setContent {
+            SilmayTheme {
+                BarraSincronizacion(
+                    DatosBarraSincronizacion(true, estado, onVerRegistros = { vistas++ }) { sincronizaciones++ }
+                )
+            }
+        }
+        regla.onNodeWithText("1 registro rechazado · revise sus registros").performClick()
+        assertEquals(1, vistas)
+        assertEquals(0, sincronizaciones)
+
+        estado = EstadoSincronizacion(pendientes = 1)
+        regla.onNodeWithText("Enviando · 1 pendiente").performClick()
+        assertEquals(1, vistas)
+        assertEquals(1, sincronizaciones)
+    }
+
+    @Test
     fun barraAlDiaYEnviando() {
         var estado by mutableStateOf(EstadoSincronizacion())
         regla.setContent { SilmayTheme { BarraSincronizacion(DatosBarraSincronizacion(true, estado) {}) } }

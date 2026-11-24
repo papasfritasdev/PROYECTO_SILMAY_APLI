@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { textoMensaje, type CodigoMensaje } from '../../domain/constants/messages';
+import { LogoSilmay } from '../../ui/Logo';
 import { useAuth } from '../../hooks/AuthContext';
 
 /**
@@ -38,9 +39,14 @@ export function LoginPage() {
 
   return (
     <main className="login">
+      <header className="login__banda">
+        <LogoSilmay tamano={36} />
+        <p>Plataforma Administrativa · Operaciones de cantera y maquinaria</p>
+      </header>
+      <div className="login__cuerpo">
       <form className="login__tarjeta" onSubmit={(e) => void manejarEnvio(e)} noValidate>
-        <h1 className="login__marca">SILMAY</h1>
-        <p className="login__subtitulo">Plataforma Administrativa</p>
+        <h1 className="login__marca">Iniciar sesión</h1>
+        <p className="login__subtitulo">Acceso para Administración y Contabilidad.</p>
 
         <label className="campo">
           <span>Correo electrónico</span>
@@ -80,6 +86,7 @@ export function LoginPage() {
           {cargando ? 'Verificando…' : 'Iniciar Sesión'}
         </button>
       </form>
+      </div>
     </main>
   );
 }

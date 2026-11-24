@@ -3,6 +3,14 @@ import { textoMensaje, type CodigoMensaje } from '../../domain/constants/message
 import type { FormularioMaquina, Maquina } from '../../domain/model/Maquina';
 import { useMaquinaria } from '../../hooks/useMaquinaria';
 import { ETIQUETA_ESTADO_MAQUINA, ETIQUETA_TIPO_EQUIPO } from '../panel/etiquetas';
+
+/** Semáforo de flota (guía §5): verde operativa, ámbar mantenimiento, rojo inactiva; con texto. */
+const CLASE_ESTADO_MAQUINA = {
+  operativa: 'estado--activo',
+  requiere_mantenimiento: 'estado--atencion',
+  inactiva: 'estado--inactivo'
+} as const;
+import { formatoHoras } from '../../ui/formatos';
 import { MaquinaFormulario } from './MaquinaFormulario';
 
 type Edicion =
@@ -10,7 +18,6 @@ type Edicion =
   | { readonly modo: 'alta' }
   | { readonly modo: 'edicion'; readonly maquina: Maquina };
 
-const formatoHoras = (horas: number): string => `${horas.toFixed(1)} h`;
 
 /** Gestión de maquinaria y volquetas (HU-09). Exclusiva del rol admin (ruta protegida). */
 export function MaquinariaPage() {
@@ -77,6 +84,7 @@ export function MaquinariaPage() {
           Cargando flota…
         </p>
       ) : (
+        <div className="tabla-contenedor">
         <table className="tabla">
           <thead>
             <tr>
@@ -84,8 +92,8 @@ export function MaquinariaPage() {
               <th>Tipo</th>
               <th>Placa</th>
               <th>Marca / Modelo</th>
-              <th>Horómetro actual</th>
-              <th>Próximo mantenimiento</th>
+              <th className="cifra">Horómetro actual</th>
+              <th className="cifra">Próximo mantenimiento</th>
               <th>Estado</th>
               <th aria-label="Acciones" />
             </tr>
@@ -99,10 +107,10 @@ export function MaquinariaPage() {
                 <td>
                   {maquina.marca} {maquina.modelo}
                 </td>
-                <td>{formatoHoras(maquina.horometroActual)}</td>
-                <td>{formatoHoras(maquina.proximoMantenimientoHoras)}</td>
+                <td className="cifra">{formatoHoras(maquina.horometroActual)}</td>
+                <td className="cifra">{formatoHoras(maquina.proximoMantenimientoHoras)}</td>
                 <td>
-                  <span className={`estado ${maquina.estado === 'inactiva' ? 'estado--inactivo' : 'estado--activo'}`}>
+                  <span className={`estado ${CLASE_ESTADO_MAQUINA[maquina.estado]}`}>
                     {ETIQUETA_ESTADO_MAQUINA[maquina.estado]}
                   </span>
                 </td>
@@ -123,6 +131,7 @@ export function MaquinariaPage() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );
