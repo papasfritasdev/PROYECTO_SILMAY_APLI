@@ -1,12 +1,12 @@
 # Informe de Relevo Técnico — Sprint 4: Control sistémico, rendición de cuentas y sincronización en segundo plano
 
-> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–2 de 9 completadas.**
+> **Documento vivo:** se actualiza al cerrar cada fase. Estado actual: **Fases 1–3 de 9 completadas.**
 
 - **Período:** 11/12/2026 – 24/12/2026 (trabajo iniciado el 24/11/2026)
 - **Desarrollador responsable:** Alejandro (`AlejandroR9AlphaCore`) con Claude Code; revisión y merge: Bryan (`papasfritasdev`)
 - **Asistente IA utilizado:** Claude Code (Opus 5.5)
 - **Puntos:** 42 comprometidos (sobre una capacidad de ~25, aceptado por el usuario). Fuente: `docs/sprints-handover/revision-sprint-03.md` §10.
-- **Puntos completados:** 5 / 42 (HU-20 suma 8 al cerrar la Fase 8)
+- **Puntos completados:** 8 / 42 (HU-20 suma 8 al cerrar la Fase 8)
 
 ---
 
@@ -16,7 +16,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | HT-13 | Sincronización en segundo plano + detección de updates rechazados | 5 | ✅ Completada | `feature/sp4-sync-segundo-plano` |
 | 2 | HU-20a | Sistema de diseño móvil | — | ✅ Completada | `feature/sp4-sistema-diseno` |
-| 3 | HT-09 (parcial) | `procesarJornada`: recálculo y horómetro | 3 | Pendiente | `feature/sp4-procesar-jornada` |
+| 3 | HT-09 (parcial) | `procesarJornada`: recálculo y horómetro | 3 | ✅ Completada | `feature/sp4-procesar-jornada` |
 | 4 | HU-18 | Control sistémico de la captura | 13 | Pendiente | `feature/sp4-control-sistemico` |
 | 5 | HU-06 | Gastos diarios | 3 | Pendiente | `feature/sp4-gastos` |
 | 6 | HU-19 | Cierre de caja diario | 5 | Pendiente | `feature/sp4-cierre-caja` |
@@ -96,6 +96,17 @@
   - Se eliminó el doble `collect` de pendientes: un único `flatMapLatest` por usuario.
 - **Pruebas:** Espresso 3.7.0 y `androidx.test.ext:junit` 1.3.0. La versión anterior falla en el AVD con Android 17 (`InputManager.getInstance`).
 
+### Fase 3: HT-09 parcial (`procesarJornada`)
+- `firebase/functions/src/procesarJornada.ts`:
+  - Trigger v1 `onWrite` con `failurePolicy`.
+  - `planificarProcesamiento` (pura): recálculo con redondeo half-even idéntico al móvil y motivos de revisión.
+  - `procesarCierre`: transacción que relee la jornada, acumula el Δ recalculado en `maquinaria.horometroActual` y escribe `procesada`, `procesadaEn` y `validacionServidor`.
+- `src/index.ts` la exporta.
+- Pruebas:
+  - `src/procesarJornada.test.ts`: 15 unitarias.
+  - `test/integration/procesarJornada.integration.test.ts`: 6 contra el emulador, incluidas la reentrega, la concurrencia y valores alterados.
+- Docs: `cloud-functions.md` §2.1 y `firebase-schema.md` §2.2.
+
 ---
 
 ## 3. Contratos de datos y esquema Firestore
@@ -150,6 +161,22 @@
 - `alerta_pendientes_mensaje` y `despacho_error_campos` pasan al catálogo MSG (D-8).
 - Se pueden borrar los `mipmap-*dpi/*.webp` heredados, que no se usan con minSdk 26.
 
+### Fase 3 (24/11/2026)
+
+| Verificación | Resultado |
+| :--- | :--- |
+| Functions unit | **50/50** (35 + 15) |
+| Functions integración (emulador) | **19/19** (13 + 6): acumula y marca; reentrega sin doble suma; 2 jornadas en paralelo suman ambas; valores alterados marcados con el Δ recalculado; jornada abierta ignorada; máquina inexistente sin bucle |
+| Reglas | **78/78** (sin cambios) |
+| Prueba de punta a punta en el emulador de Functions (trigger real) | Jornada cerrada escrita en el emulador → procesada sola, coherente y horómetro 500 → 507,5; la autoescritura termina en 3 ms por la guardia |
+
+**Hallazgos de la auditoría corregidos antes del commit:**
+1. **Error real que solo apareció con el trigger desplegado en el emulador:** `instanceof admin.firestore.Timestamp` fallaba porque, en ese runtime, `admin.firestore` es un proxy sin `Timestamp`. Ahora se detecta por interfaz y hay una prueba unitaria.
+2. **Sin reintentos**, un evento fallido dejaba la jornada sin procesar para siempre (se vio en el emulador). Se activó `failurePolicy`, que es seguro por la idempotencia.
+3. **El pseudocódigo de `cloud-functions.md` tenía dos fallos:** leía `after` fuera de la transacción (doble suma ante una reentrega) y sumaba el Δ del cliente. Ninguno se replicó.
+
+**Para el Sprint 5:** un barrido programado que reprocese las jornadas `cerrada` + `procesada == false` antiguas, como red de seguridad adicional a los reintentos.
+
 ---
 
 ## 5. Puntos de integración y advertencias
@@ -159,6 +186,8 @@
 - Las pruebas instrumentadas que construyan `FirestoreRegistroOperativoRepository` deben pasar un `ProgramadorSincronizacion` falso, para no encolar WorkManager.
 - Las pantallas nuevas deben usar `SilmayScaffold` (trae la barra de sincronización) y los componentes de `ui/componentes`. Sin colores ni tamaños sueltos; los textos van en `strings.xml`.
 - Los campos numéricos guardan siempre punto decimal: los ViewModels pueden seguir usando `toDoubleOrNull()`.
+- `maquinaria.horometroActual` ya avanza con cada cierre procesado: HU-18 puede usarlo como horómetro de referencia (junto con el último cierre local aún no sincronizado).
+- Para leer el resultado del control en el servidor, usar `jornadas.validacionServidor` (la web lo mostrará en el Sprint 5).
 
 ---
 

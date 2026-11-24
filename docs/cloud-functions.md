@@ -21,75 +21,24 @@
 
 ## 2. Detalle de Implementación de Triggers Críticos
 
-### 2.1 Trigger `procesarJornada` (RF-20, RF-21)
-Se dispara ante cualquier escritura en la ruta `jornadas/{uuid}`:
+### 2.1 Trigger `procesarJornada` (RF-20, RF-21) — implementado en Sprint 4 (HT-09 parcial)
 
-```typescript
-// Lógica canónica requerida (Firebase Functions SDK v1)
-export const procesarJornada = functions.region('southamerica-east1').firestore
-  .document('jornadas/{id}')
-  .onWrite(async (change, context) => {
-    const after = change.after.data();
-    if (!after) return; // Documento eliminado
+Archivo: `firebase/functions/src/procesarJornada.ts` (SDK v1, `onWrite` en `jornadas/{jornadaId}`, región `southamerica-east1`, `failurePolicy: true`).
 
-    // Condición de ejecución: jornada cerrada que aún no haya sido procesada
-    if (after.estado === 'cerrada' && after.procesada === false) {
-      const jornadaRef = change.after.ref;
-      const maquinaRef = admin.firestore().collection('maquinaria').doc(after.maquinaId);
+1. **Guardia:** solo actúa si `estado == 'cerrada'` y `procesada == false`. La guardia se vuelve a evaluar **dentro** de la transacción releyendo la jornada, así una reentrega o un reintento del evento nunca acumula dos veces (RNF-11).
+2. **Recálculo autoritativo** con las fórmulas de `business-formulas.md` §1 y el mismo redondeo que el móvil (1 decimal, empates al par como `kotlin.math.round`):
+   - Calcula horas brutas, restadas, efectivas y Δ horómetro.
+   - Compara con lo que envió el cliente (tolerancia 0,05).
+   - **No sobrescribe** los valores del cliente: escribe `validacionServidor` (ver `firebase-schema.md` §2.2) con `coherente` y `motivos`.
+3. **Transacción ACID:**
+   - `maquinaria.horometroActual += Δ recalculado`, solo si Δ > 0. Nunca se usa el Δ del cliente.
+   - La jornada pasa a `procesada: true` y `procesadaEn: serverTimestamp()`.
+   - Si la máquina no existe, la jornada se marca procesada con el motivo `maquina-inexistente`, para no reintentar sin fin.
+4. **Diferido al Sprint 5 (HU-10/HU-11):**
+   - Notificaciones de falla crítica (`falla_{jornadaId}`) y de mantenimiento (`maint_{maquinaId}_{horometro}`).
+   - Cambio de `maquinaria.estado` a `requiere_mantenimiento`. El móvil filtra las máquinas por `estado == 'operativa'`, así que este cambio debe diseñarse junto con HU-10.
 
-      await admin.firestore().runTransaction(async (transaction) => {
-        const maquinaDoc = await transaction.get(maquinaRef);
-        if (!maquinaDoc.exists) throw new Error('Maquinaria no encontrada');
-
-        const maquinaData = maquinaDoc.data()!;
-        const deltaHorometro = after.deltaHorometro || 0;
-        const nuevoHorometroActual = (maquinaData.horometroActual || 0) + deltaHorometro;
-
-        // 1. Actualizar horómetro acumulado en maquinaria
-        transaction.update(maquinaRef, {
-          horometroActual: nuevoHorometroActual
-        });
-
-        // 2. Marcar jornada como procesada (idempotencia estricta)
-        transaction.update(jornadaRef, {
-          procesada: true
-        });
-
-        // 3. Evaluar alerta de falla crítica
-        if (after.tieneFallaCritica === true && after.notificadaFalla === false) {
-          const notifRef = admin.firestore().collection('notificaciones').doc(`falla_${context.params.id}`);
-          transaction.set(notifRef, {
-            tipo: 'falla_critica',
-            referenciaId: context.params.id,
-            mensaje: `Falla crítica reportada en máquina ${after.maquinaId}`,
-            severidad: 'critica',
-            fecha: admin.firestore.FieldValue.serverTimestamp(),
-            atendida: false,
-            atendidaPor: null
-          });
-          transaction.update(jornadaRef, { notificadaFalla: true });
-        }
-
-        // 4. Evaluar límite de mantenimiento preventivo
-        if (nuevoHorometroActual >= maquinaData.proximoMantenimientoHoras) {
-          transaction.update(maquinaRef, { estado: 'requiere_mantenimiento' });
-          const notifMaintRef = admin.firestore().collection('notificaciones').doc(`maint_${after.maquinaId}_${Math.floor(nuevoHorometroActual)}`);
-          transaction.set(notifMaintRef, {
-            tipo: 'mantenimiento',
-            referenciaId: after.maquinaId,
-            mensaje: `Unidad ${after.maquinaId} alcanzó límite preventivo (${nuevoHorometroActual} hrs)`,
-            severidad: 'advertencia',
-            fecha: admin.firestore.FieldValue.serverTimestamp(),
-            atendida: false,
-            atendidaPor: null
-          });
-        }
-      });
-    }
-  });
-```
-
-*(Implementación de lógica serverless para control de turnos y alertas).*
+Nota: `Timestamp` y `FieldValue` se toman de `firebase-admin/firestore` o se detectan por interfaz. En el runtime del emulador, `admin.firestore.*` llega como proxy sin esos miembros.
 
 ### 2.2 Callable `gestionarUsuario` (HT-04, HU-02) — Contrato para clientes
 

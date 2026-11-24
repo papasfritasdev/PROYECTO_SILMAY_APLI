@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { Timestamp } from "firebase-admin/firestore";
+import { DatosCierre, debeProcesarse, milisegundos, planificarProcesamiento, redondear1 } from "./procesarJornada";
+
+const HORA = 3_600_000;
+const INICIO = Date.UTC(2026, 11, 11, 12, 0, 0);
+
+/** Cierre coherente de 8 h con 1 h de almuerzo, horómetro 1000 → 1007,5. */
+function cierre(cambios: Partial<DatosCierre> = {}): DatosCierre {
+  return {
+    horaInicioMs: INICIO,
+    horaSalidaMs: INICIO + 8 * HORA,
+    horometroInicial: 1000,
+    horometroFinal: 1007.5,
+    deducciones: [{ id: "d1", motivo: "almuerzo", duracionHoras: 1 }],
+    horasBrutas: 8,
+    horasRestadas: 1,
+    horasEfectivas: 7,
+    deltaHorometro: 7.5,
+    ...cambios
+  };
+}
+
+describe("redondear1 — idéntico al móvil (kotlin.math.round, empates al par)", () => {
+  it("redondea empates al par como Math.rint", () => {
+    expect(redondear1(7.25)).toBe(7.2);
+    expect(redondear1(7.35)).toBe(7.4);
+    expect(redondear1(0.05)).toBe(0.0);
+    expect(redondear1(1.26)).toBe(1.3);
+    expect(redondear1(-0.04)).toBe(0);
+    expect(Object.is(redondear1(-0.04), -0)).toBe(false);
+  });
+});
+
+describe("planificarProcesamiento — HT-09 recálculo en servidor", () => {
+  it("cierre coherente: recalcula, no marca motivos y acumula el Δ en la máquina", () => {
+    const plan = planificarProcesamiento(cierre(), 1000);
+    expect(plan.validacion).toEqual({
+      coherente: true,
+      motivos: [],
+      horasBrutas: 8,
+      horasRestadas: 1,
+      horasEfectivas: 7,
+      deltaHorometro: 7.5,
+      horometroMaquinaAntes: 1000,
+      horometroMaquinaDespues: 1007.5
+    });
+    expect(plan.horometroMaquinaNuevo).toBe(1007.5);
+  });
+
+  it("acumula el Δ recalculado aunque el cliente envíe otro valor", () => {
+    const plan = planificarProcesamiento(cierre({ deltaHorometro: 99 }), 1000);
+    expect(plan.validacion.motivos).toEqual(["delta-horometro-difiere"]);
+    expect(plan.validacion.coherente).toBe(false);
+    expect(plan.horometroMaquinaNuevo).toBe(1007.5);
+  });
+
+  it("detecta horas efectivas infladas por el cliente", () => {
+    const plan = planificarProcesamiento(cierre({ horasEfectivas: 8 }), 1000);
+    expect(plan.validacion.motivos).toEqual(["horas-efectivas-difieren"]);
+  });
+
+  it("detecta deducciones inválidas y no las suma", () => {
+    const plan = planificarProcesamiento(
+      cierre({ deducciones: [{ duracionHoras: -2 }, { duracionHoras: "x" }, { duracionHoras: 1 }] }),
+      1000
+    );
+    expect(plan.validacion.motivos).toEqual(["deduccion-invalida"]);
+    expect(plan.validacion.horasRestadas).toBe(1);
+  });
+
+  it("detecta restadas que superan las brutas", () => {
+    const plan = planificarProcesamiento(
+      cierre({ deducciones: [{ duracionHoras: 9 }], horasRestadas: 9, horasEfectivas: -1 }),
+      1000
+    );
+    expect(plan.validacion.motivos).toContain("restadas-superan-brutas");
+  });
+
+  it("Δ no positivo: no acumula y lo marca", () => {
+    const plan = planificarProcesamiento(cierre({ horometroFinal: 990, deltaHorometro: -10 }), 1000);
+    expect(plan.validacion.motivos).toContain("horometro-final-no-mayor");
+    expect(plan.horometroMaquinaNuevo).toBeNull();
+    expect(plan.validacion.horometroMaquinaDespues).toBe(1000);
+  });
+
+  it("salida no posterior al inicio queda marcada", () => {
+    const plan = planificarProcesamiento(
+      cierre({ horaSalidaMs: INICIO - HORA, horasBrutas: -1, horasEfectivas: -2 }),
+      1000
+    );
+    expect(plan.validacion.motivos).toContain("salida-no-posterior");
+  });
+
+  it("horómetro inicial distinto al de la máquina se marca para revisión pero acumula", () => {
+    const plan = planificarProcesamiento(cierre(), 990);
+    expect(plan.validacion.motivos).toEqual(["horometro-inicial-difiere-de-maquina"]);
+    expect(plan.horometroMaquinaNuevo).toBe(997.5);
+  });
+
+  it("máquina inexistente: no acumula y lo marca", () => {
+    const plan = planificarProcesamiento(cierre(), null);
+    expect(plan.validacion.motivos).toEqual(["maquina-inexistente"]);
+    expect(plan.horometroMaquinaNuevo).toBeNull();
+  });
+
+  it("datos incompletos no acumulan", () => {
+    const plan = planificarProcesamiento(cierre({ horometroFinal: null }), 1000);
+    expect(plan.validacion.motivos).toEqual(["datos-incompletos"]);
+    expect(plan.horometroMaquinaNuevo).toBeNull();
+  });
+
+  it("empate de redondeo (7 h 15 min) coincide con el cálculo del móvil", () => {
+    const plan = planificarProcesamiento(
+      cierre({ horaSalidaMs: INICIO + 7.25 * HORA, deducciones: [], horasBrutas: 7.2, horasRestadas: 0, horasEfectivas: 7.2 }),
+      1000
+    );
+    expect(plan.validacion.horasBrutas).toBe(7.2);
+    expect(plan.validacion.coherente).toBe(true);
+  });
+
+  it("tolera la diferencia de representación de 1 decimal", () => {
+    const plan = planificarProcesamiento(cierre({ horasEfectivas: 7.0000001 }), 1000);
+    expect(plan.validacion.coherente).toBe(true);
+  });
+});
+
+describe("debeProcesarse — guardia de idempotencia", () => {
+  it("solo jornadas cerradas y no procesadas", () => {
+    expect(debeProcesarse({ estado: "cerrada", procesada: false })).toBe(true);
+    expect(debeProcesarse({ estado: "cerrada", procesada: true })).toBe(false);
+    expect(debeProcesarse({ estado: "abierta", procesada: false })).toBe(false);
+    expect(debeProcesarse(undefined)).toBe(false);
+  });
+});
+
+describe("milisegundos — Timestamp sin depender de admin.firestore", () => {
+  it("convierte Timestamp de firebase-admin y cualquier objeto con toMillis", () => {
+    expect(milisegundos(Timestamp.fromMillis(INICIO))).toBe(INICIO);
+    expect(milisegundos({ toMillis: () => 42 })).toBe(42);
+    expect(milisegundos(1234)).toBe(1234);
+    expect(milisegundos(null)).toBeNull();
+    expect(milisegundos("2026-12-11")).toBeNull();
+    expect(milisegundos({ toMillis: () => "x" })).toBeNull();
+  });
+});

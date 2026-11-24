@@ -51,6 +51,8 @@ Registro de turnos de maquinaria pesada.
 - `tieneFallaCritica` (boolean): `true` si al menos una deducción tiene motivo de falla con severidad crítica.
 - `notificadaFalla` (boolean): `false` por defecto; Cloud Functions la marca `true` tras generar la alerta.
 - `procesada` (boolean): `false` por defecto; Cloud Functions la marca `true` tras acumular el horómetro.
+- `procesadaEn` (timestamp, solo servidor): momento en que `procesarJornada` procesó el cierre.
+- `validacionServidor` (map, solo servidor, Sprint 4): recálculo autoritativo de `procesarJornada`: `coherente` (bool), `motivos` (array de códigos: `horas-brutas-difieren`, `horas-restadas-difieren`, `horas-efectivas-difieren`, `delta-horometro-difiere`, `deduccion-invalida`, `restadas-superan-brutas`, `salida-no-posterior`, `horometro-final-no-mayor`, `horometro-inicial-difiere-de-maquina`, `maquina-inexistente`, `datos-incompletos`), `horasBrutas`, `horasRestadas`, `horasEfectivas`, `deltaHorometro`, `horometroMaquinaAntes`, `horometroMaquinaDespues`. Los valores capturados por el cliente no se modifican.
 - `deducciones` (array of maps): Arreglo embebido de tiempos improductivos:
   - `id` (string): UUID v4 local.
   - `motivo` (string): ID o código del catálogo de motivos.
