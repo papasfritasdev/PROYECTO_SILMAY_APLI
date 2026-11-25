@@ -72,12 +72,12 @@ PIN de trabajo: **`2580`**. Datos fijos: `EX-01`, `VOL-01`, frente `Frente 1`, c
 
 | ID | Prueba | Esperado | Dónde verificarlo | Evidencia |
 | :--- | :--- | :--- | :--- | :--- |
-| ☐ WA-01 | Sin sesión, abre `http://localhost:5173/usuarios` *(S2 W-01)* | Redirige a `/login` | `web/src/features/auth/RutaProtegida.tsx` | `WA-01.png` |
-| ☐ WA-02 | Login `admin@silmay.ec` *(S2 W-02)* | Panel con Monitoreo, Reportería, Alertas, Usuarios, Maquinaria y Catálogos | `web/src/domain/navigation/modulosPorRol.ts:22` | `WA-02.png` |
-| ☐ WA-03 | Contraseña errónea *(S4 H-10)* | **MSG-01** `Credenciales no válidas. Revise su usuario o contraseña.` | `web/src/data/repository/FirebaseAuthRepository.ts` | `WA-03.png` |
-| ☐ WA-04 | Login `operador@silmay.ec` en la web *(S2 W-03)* | **MSG-13** `Esta plataforma no está habilitada para su rol.` y no entra | `IniciarSesionWebUseCase.ts` | `WA-04.png` |
-| ☐ WA-05 | Login `supervisor@silmay.ec` en la web | **MSG-13** (el supervisor solo usa el móvil) | `modulosPorRol.ts` (sin módulos) | `WA-05.png` |
-| ☐ WA-06 | Login `contador@silmay.ec`. Escribe a mano `/usuarios` y `/maquinaria` *(S2 W-17, W-25)* | Solo Monitoreo, Validación, Reportería y Alertas. Las dos rutas redirigen a `/` | `modulosPorRol.ts:23` | `WA-06.png` |
+| ☑ WA-01 | Sin sesión, abre `http://localhost:5173/usuarios` *(S2 W-01)* | Redirige a `/login` | `web/src/features/auth/RutaProtegida.tsx` | `WA-01.png` |
+| ☑ WA-02 | Login `admin@silmay.ec` *(S2 W-02)* | Panel con Monitoreo, Reportería, Alertas, Usuarios, Maquinaria y Catálogos | `web/src/domain/navigation/modulosPorRol.ts:22` | `WA-02.png` |
+| ☑ WA-03 (Chrome; Firefox privado ⇒ OBS-07) | Contraseña errónea *(S4 H-10)* | **MSG-01** `Credenciales no válidas. Revise su usuario o contraseña.` | `web/src/data/repository/FirebaseAuthRepository.ts` | `WA-03.png` |
+| ☑ WA-04 | Login `operador@silmay.ec` en la web *(S2 W-03)* | **MSG-13** `Esta plataforma no está habilitada para su rol.` y no entra | `IniciarSesionWebUseCase.ts` | `WA-04.png` |
+| ☑ WA-05 | Login `supervisor@silmay.ec` en la web | **MSG-13** (el supervisor solo usa el móvil) | `modulosPorRol.ts` (sin módulos) | `WA-05.png` |
+| ☑ WA-06 | Login `contador@silmay.ec`. Escribe a mano `/usuarios` y `/maquinaria` *(S2 W-17, W-25)* | Solo Monitoreo, Validación, Reportería y Alertas. Las dos rutas redirigen a `/` | `modulosPorRol.ts:23` | `WA-06.png` |
 | ☐ WA-07 | Como admin, F5 *(S2 W-06)* | Sigue autenticado | `RestaurarSesionWebUseCase.ts` | — |
 | ☐ WA-08 | "Cerrar sesión" y luego el botón Atrás del navegador | Va a `/login`; Atrás no vuelve a mostrar datos del panel | `AuthContext.tsx` | `WA-08.png` |
 | ☐ WA-09 | **Inactividad (RNF-07)**: sesión de admin en una ventana aparte sin tocarla **30 min** *(S2 W-07)* | Se cierra sola y vuelve a `/login` | `web/src/hooks/useInactividad.ts` | `WA-09.png` |
@@ -143,8 +143,8 @@ Como admin → **Maquinaria**. Usa `EX-02` y `VOL-02`: `EX-01` y `VOL-01` las us
 
 | ID | Prueba | Esperado | Dónde verificarlo | Evidencia |
 | :--- | :--- | :--- | :--- | :--- |
-| ☐ MA-00a | `horasCaducidadSesionOffline = 1` (asistente). Login `operador.caducidad@silmay.ec` → crear PIN `2580` → gasto en línea `G00-1` (Combustible, 5, Efectivo, EX-01). Anota **T0** | Menú del Operador; gasto **Sincronizado** | `gastos`, `parametros/sistema` | `MA-00a.png` |
-| ☐ MA-00b | Modo avión; a T0 + 5 min, gasto `G00-2` | **Pendiente**: la sesión sigue válida | Pantalla | `MA-00b.png` |
+| ☑ MA-00a (T0 = 06:17 GMT del AVD; ver OBS-05/06) | `horasCaducidadSesionOffline = 1` (asistente). Login `operador.caducidad@silmay.ec` → crear PIN `2580` → gasto en línea `G00-1` (Combustible, 5, Efectivo, EX-01). Anota **T0** | Menú del Operador; gasto **Sincronizado** | `gastos`, `parametros/sistema` | `MA-00a.png` |
+| ☑ MA-00b | Modo avión; a T0 + 5 min, gasto `G00-2` | **Pendiente**: la sesión sigue válida | Pantalla | `MA-00b.png` |
 | ☐ MA-00c | Sin reiniciar el equipo, a **T0 + 61 min**: gasto, despacho y jornada | **MSG-29** `Su sesión sin conexión caducó. Conéctese a Internet para seguir registrando; sus registros pendientes se seguirán enviando.` en los tres | `GestorSesionSegura.kt:163-175` | `MA-00c.png` |
 | ☐ MA-00d | Quita el modo avión | `G00-2` sube y se puede volver a capturar. El asistente restaura el parámetro a **72** | `gastos` | `MA-00d.png` |
 
