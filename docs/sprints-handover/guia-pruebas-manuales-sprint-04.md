@@ -57,6 +57,18 @@ PIN de trabajo en todas las pruebas: **`2580`**. Datos fijos: máquina `EX-01`, 
 
 > Si la sesión reutiliza cuentas ya creadas con otras contraseñas, el asistente las informa por chat. No se versionan en este documento.
 
+**Inventario de la sesión del 25/11/2026** (cuentas del emulador vivo)
+- `admin@silmay.ec` (admin).
+- `operador@silmay.ec` (operador, `cantera-banos`).
+- `contador@silmay.ec` (contador, zona "Cantera - Riobamba").
+- `supervisor@silmay.ec` (supervisor, `cantera-banos`).
+- `a@silmay.ec` (supervisor, `mina-banos`, sembrada a mano por el usuario).
+- `operador.caducidad@silmay.ec` (se crea para G-00).
+
+Los roles de contador y supervisor se corrigieron con el **workaround de siembra** de OBS-02: claims y `usuarios/{uid}.rol` directo en el emulador, sin `auditoria`.
+
+**Mientras DEF-01 esté abierto** (la web no guarda ediciones sin contraseña ni bajas), las acciones de admin de G-07 (baja), G-09 (reactivación) y G-11a/b (cambio de zona) las ejecuta el asistente. Llama a la callable `gestionarUsuario` con el token del admin y **sin la clave `password`**, que es exactamente lo que haría la web ya corregida. Así se prueba el servidor y la app: la función escribe `fechaBaja`, `zonaAnterior` y `auditoria`. El botón de la web se intenta igual en cada caso y su fallo se anota contra DEF-01.
+
 ---
 
 ## Ejecución recomendada (orden y tiempos)
@@ -245,7 +257,7 @@ Preparación (F-00, asistente): inserta en el servidor un cierre del **día ante
 | ☐ H-10 | **Login a 1440 px.** Ventana de 1440 × 900. Abre `/login` y usa una contraseña errónea | Banda de marca, tarjeta sin estirarse a toda la altura y **MSG-01** `Credenciales no válidas. Revise su usuario o contraseña.` | `web/src/features/auth/LoginPage.tsx:10` | `H-10.png` |
 | ☐ H-11 | **Inicio (admin).** Login admin | Menú lateral grafito con logotipo, iconos y el indicador ámbar del módulo activo. Tarjetas de módulo. Monitoreo, Reportería, Alertas y Catálogos muestran el **estado vacío** de "módulo pendiente" | `web/src/features/panel/InicioPage.tsx:8`, `ModuloPendiente.tsx:6` | `H-11.png`, `H-11-pendiente.png` |
 | ☐ H-12 | **Maquinaria.** Abre el módulo | Cabecera `acero-700`, filas de 48 px y cifras a la derecha con el formato **`2 500,0 h`**. Semáforo con texto: operativa en verde, mantenimiento en ámbar e inactiva en rojo. "PBA-1234" no se parte. Las acciones no se cortan a 1440 px | `web/src/features/maquinaria/MaquinariaPage.tsx:23`; `web/src/ui/formatos.ts` | `H-12.png` |
-| ☐ H-13 | **Usuarios.** Abre el módulo y edita un usuario (por ejemplo, el cargo del supervisor) | Tabla legible, formulario con foco visible y cambio guardado (`auditoria` `UPDATE`) | `web/src/features/usuarios/UsuariosPage.tsx:26` | `H-13.png` |
+| ☐ H-13 | **Usuarios.** Abre el módulo y edita un usuario (por ejemplo, el cargo del supervisor, **sin contraseña**) | Tabla legible, formulario con foco visible y cambio guardado (`auditoria` `UPDATE`). **Hoy falla por DEF-01** (MSG-18); se revalida tras el arreglo | `web/src/features/usuarios/UsuariosPage.tsx:26` | `H-13.png` |
 | ☐ H-14 | **820 px.** Repite H-11 a H-13 con la ventana a 820 px (o DevTools en modo dispositivo, 820 × 1180) | Diseño adaptable: el menú no reserva un hueco vacío de unos 200 px, la tabla se desplaza dentro de su contenedor y el login sigue centrado | `web/src/styles.css` (bajo 900 px) | `H-14-*.png` |
 | ☐ H-15 | **Fuentes autoalojadas.** DevTools → Network → filtro "Font" → recarga | Barlow Semi Condensed e Inter se sirven desde `localhost:5173/fonts/…`. **Ninguna** petición a `fonts.googleapis.com` ni `fonts.gstatic.com` | `web/src/styles.css:8-22`, `web/public/fonts` | `H-15.png` |
 | ☐ H-16 | **Foco visible.** Recorre con Tab el login, el menú lateral y la tabla de maquinaria | Doble anillo visible en todo control: basalto sobre arena y ámbar sobre grafito. Nunca se pierde el foco | `web/src/styles.css:111,117` | `H-16.png` |
