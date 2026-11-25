@@ -460,4 +460,9 @@
 
 ## Protocolo de relevo humano (walkthrough)
 
-Se completa en la Fase 9.
+La validación manual de los Sprints 3 y 4 se hace con dos documentos (rama `feature/sp4-pruebas-manuales`, solo documentación):
+
+- **Guía de pruebas manuales:** [`guia-pruebas-manuales-sprint-04.md`](guia-pruebas-manuales-sprint-04.md). Incluye la preparación del entorno (emuladores `silmay-dev`, siembra, AVD Pixel_7 y Pixel_7a) y los bloques A–I con casillas, el MSG exacto esperado, dónde verificarlo y la evidencia que hay que guardar. Además: J, la aprobación de MSG-19 a MSG-34 (D-8); K, la matriz de las 5 observaciones del revisor; y L, las suites de la Fase 0.
+- **Registro de defectos:** [`registro-defectos-sprint-04.md`](registro-defectos-sprint-04.md). Cada fallo lleva severidad, pasos, esperado frente a obtenido, evidencia, causa probable y arreglo propuesto. Los arreglos solo se implementan con aprobación y en una rama aparte.
+
+**Fase 0 (24/11/2026), suites desde cero:** Android unit 297/297, dominio 97,31 %, lint con 0 errores, instrumentadas 20/20, reglas 98/98, Functions 60/60 y 22/22, Web 113/113 y 15/15, `tsc` y `vite build` correctos. La pila de ramas está en el orden de D-10. Las diferencias con este informe están en el registro (OBS-01 a OBS-04).
