@@ -366,3 +366,32 @@ Cuenta `operador@silmay.ec` en el Pixel_7, salvo que se indique otra. El cierre 
 | SV | 8 | | | | |
 | CJ | 16 | | | | DEF-04 |
 | **Total** | **163** | | | | |
+
+---
+
+## Resultado del plan corto (25/11/2026, 08:40–09:58)
+
+Por falta de tiempo, el usuario pidió validar solo lo más importante: 14 pruebas que cubren las 5 observaciones del revisor y los defectos por confirmar. Entorno: emuladores reiniciados y datos restaurados de la copia del 25/11; AVD arrancados en frío con zona `America/Guayaquil`. Ese día los seriales se invirtieron: Pixel_7 = `emulator-5556`, Pixel_7a = `emulator-5554`.
+
+| # | Prueba (equivalente) | Resultado | Evidencia / defecto |
+| :--- | :--- | :--- | :--- |
+| 1 | MA-00a: login, PIN y gasto `G00-3` en línea (Pixel_7a, T0 08:42) | ☑ | `controlTiempo.sospechoso false`, desfase 0,3 s: OBS-06 era un artefacto del *quickboot* |
+| 2 | MJ-03 tras borrar los datos: ¿ve la jornada abierta del servidor? | ☒ | **DEF-05** |
+| 3 | Abrir una segunda jornada EX-01 | ☒ | **DEF-05**: 2 jornadas `abierta` del mismo usuario (`c38a954c`, `a55ce33b`) |
+| 4 | MD-05/06: precio de catálogo y descuento (MSG-22, MSG-23, total 170,00) | ☑ | Observación: el motivo es texto libre (acepta "sin motivo") |
+| 5 | HO-01: cierre con Δ 100 en 0,2 h | ☒ | **DEF-02 confirmado**: `delta-supera-jornada`, `coherente false` y EX-01 2 500 → 2 600 (restaurado a 2 500) |
+| 6 | MS-04: sincronización con la app cerrada | ☑ | `Worker result SUCCESS` 09:02:48; `MS04-1` en el servidor sin abrir la app |
+| 7 | MA-07/08: intentos de PIN persistentes y bloqueo (MSG-32, MSG-33) | ☑ | — |
+| 8 | CJ-01/CJ-11: cuadre tras borrar los datos de la app | ☒ | **DEF-04 confirmado**: saldo inicial 0 (esperado 25), transferencia 0 (720), gastos 8,50 (58,50), esperado 331,50 (306,50) |
+| 9 | CJ-03/CJ-07: diferencia, MSG-27 y cierre | ☑ | `cierresCaja/0d7e00ab`, saldo final 6,50, ALLOW |
+| 10 | CJ-09: MSG-28 en despacho y gasto | ☑ | Nada nuevo en el servidor |
+| 11 | CJ-12/CJ-14: segundo cierre del mismo día | ☒ | **DEF-04**: `cierresCaja/ca25e4f3` aceptado con saldo inicial 0; demuestra también que no se valida la continuidad del saldo |
+| 12 | MA-14: baja con jornada pendiente sin red | ☑ (con observación) | Jornada `8e8f3855` aceptada; `revisionesCuenta` con `motivo 'baja'`. **OBS-08**: la app no se bloquea hasta reabrirla (revalidación cada 10 min) |
+| 13 | MA-16 + MR-03: reactivación y barra de sincronización | ☑ | — |
+| 14 | MA-00c/d: caducidad (MSG-29) y envío al reconectar | ☑ | `G00-4` en el servidor 09:58:33; parámetro restaurado a 72 h |
+
+**Totales:** 9 ☑ · 5 ☒ (DEF-02 ×1, DEF-04 ×2, DEF-05 ×2) · 1 observación nueva (OBS-08).
+
+**Lo que la web no muestra:** hoy no hay ninguna pantalla para ver jornadas, despachos, gastos ni cierres (Monitoreo, Validación y Reportería son "módulo pendiente", Sprint 5). Lo único que se refleja es el horómetro actual de cada máquina. Toda la actividad del operador se verifica en la Emulator UI (`http://127.0.0.1:4000/firestore`).
+
+**Respaldo de los datos de la sesión:** `C:\Users\mcnek\silmay-qa-respaldos\datos-2026-11-25-0955.json`, fuera del repositorio. Se restaura con `snap.mjs restore`.
