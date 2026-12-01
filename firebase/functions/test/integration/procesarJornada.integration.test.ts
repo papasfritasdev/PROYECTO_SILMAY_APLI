@@ -167,7 +167,9 @@ describe("procesarJornada — integración", () => {
 
     const validacion = (await ref.get()).get("validacionServidor");
     expect(validacion.motivos).toEqual(["delta-supera-jornada", "reloj-sospechoso"]);
-    expect(await horometro("EX-01")).toBe(1008.5);
+    // DEF-02: solo se acumulan brutas + tolerancia (8,2); 0,3 h quedan retenidas para revisión.
+    expect(await horometro("EX-01")).toBe(1008.2);
+    expect(validacion).toMatchObject({ deltaAcumulado: 8.2, deltaRetenido: 0.3 });
   });
 
   it("una jornada abierta no se procesa", async () => {

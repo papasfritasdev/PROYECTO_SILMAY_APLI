@@ -4,6 +4,7 @@ import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.CalculoCierreJornada
 import ec.silmay.app.domain.model.EstadoJornada
+import ec.silmay.app.domain.model.MotivoRevision
 import ec.silmay.app.domain.model.ItemCatalogo
 import ec.silmay.app.domain.model.Jornada
 import ec.silmay.app.domain.model.Maquinaria
@@ -183,8 +184,8 @@ class JornadaViewModelTest {
     fun `cierre en dos pasos - revisar muestra el calculo y confirmar sella`() = runTest {
         coEvery { jornadas.obtenerJornadaAbierta("op-1") } returns AppResult.Success(abierta)
         val resumen = ResumenCierre(CalculoCierreJornada(8.0, 1.0, 7.0, 7.5, false), 2L, emptyList())
-        coEvery { cerrar.previsualizar(CerrarJornadaParams("j-1", 1007.5, "")) } returns AppResult.Success(resumen)
-        coEvery { cerrar(CerrarJornadaParams("j-1", 1007.5, "")) } returns
+        coEvery { cerrar.previsualizar(CerrarJornadaParams("j-1", 1007.5, "", "")) } returns AppResult.Success(resumen)
+        coEvery { cerrar(CerrarJornadaParams("j-1", 1007.5, "", "")) } returns
             AppResult.Success(abierta.copy(estado = EstadoJornada.CERRADA))
         val vm = vm()
         advanceUntilIdle()
@@ -217,6 +218,36 @@ class JornadaViewModelTest {
         advanceUntilIdle()
         assertEquals(AppMessage.MSG_19, vm.uiState.value.errorMensaje)
         assertNull(vm.uiState.value.resumenCierre)
+    }
+
+    @Test
+    fun `DEF-02 - sin motivo del exceso (MSG_37) el dialogo sigue abierto y luego sella con el motivo`() = runTest {
+        coEvery { jornadas.obtenerJornadaAbierta("op-1") } returns AppResult.Success(abierta)
+        val resumen = ResumenCierre(
+            CalculoCierreJornada(8.0, 0.0, 8.0, 100.0, false), 2L,
+            listOf(MotivoRevision.DELTA_SUPERA_JORNADA.codigo)
+        )
+        coEvery { cerrar.previsualizar(any()) } returns AppResult.Success(resumen)
+        coEvery { cerrar(CerrarJornadaParams("j-1", 1100.0, "", "")) } returns AppResult.Error(AppMessage.MSG_37)
+        coEvery { cerrar(CerrarJornadaParams("j-1", 1100.0, "", "Traslado")) } returns
+            AppResult.Success(abierta.copy(estado = EstadoJornada.CERRADA))
+        val vm = vm()
+        advanceUntilIdle()
+        vm.alCambiarHorometroFinal("1100")
+        vm.revisarCierre()
+        advanceUntilIdle()
+
+        vm.confirmarCierre {}
+        advanceUntilIdle()
+        assertEquals(AppMessage.MSG_37, vm.uiState.value.errorMensaje)
+        assertEquals(resumen, vm.uiState.value.resumenCierre)
+
+        vm.alCambiarMotivoExceso("Traslado")
+        var volvio = false
+        vm.confirmarCierre { volvio = true }
+        advanceUntilIdle()
+        assertTrue(volvio)
+        assertEquals("", vm.uiState.value.motivoExceso)
     }
 
     @Test

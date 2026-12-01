@@ -5,8 +5,10 @@ import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.EstadoJornada
 import ec.silmay.app.domain.model.Jornada
 import ec.silmay.app.domain.model.MotivoRevision
+import ec.silmay.app.domain.model.ParametrosSistema
 import ec.silmay.app.domain.model.Rol
 import ec.silmay.app.domain.repository.AuthRepository
+import ec.silmay.app.domain.repository.CatalogoRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
 import ec.silmay.app.domain.sync.GeneradorUuid
@@ -30,6 +32,7 @@ class IniciarJornadaUseCaseTest {
     private val authRepository: AuthRepository = mockk()
     private val dispositivoRepository: DispositivoRepository = mockk()
     private val jornadaRepository: JornadaRepository = mockk()
+    private val catalogoRepository: CatalogoRepository = mockk()
     private val reloj = RelojProgramado()
     private val secuencia = SecuenciaEnMemoria(actual = 41)
     private val guardada = slot<Jornada>()
@@ -43,10 +46,11 @@ class IniciarJornadaUseCaseTest {
         coEvery { jornadaRepository.obtenerUltimoHorometroMaquina("EX-01") } returns AppResult.Success(1000.0)
         coEvery { jornadaRepository.obtenerUltimoHorometroFinalLocal("op-42", "EX-01") } returns AppResult.Success(null)
         coEvery { jornadaRepository.guardarJornada(capture(guardada)) } returns AppResult.Success("uuid-1")
+        coEvery { catalogoRepository.obtenerParametros() } returns ParametrosSistema()
         useCase = IniciarJornadaUseCase(
             authRepository, dispositivoRepository, jornadaRepository,
             ObtenerHorometroReferenciaUseCase(jornadaRepository), secuencia,
-            GeneradorUuid { "uuid-1" }, reloj, guardia
+            GeneradorUuid { "uuid-1" }, reloj, catalogoRepository, guardia
         )
     }
 
@@ -103,6 +107,51 @@ class IniciarJornadaUseCaseTest {
         assertEquals("Cambio de tablero", jornada.motivoAjusteHorometro)
         assertTrue(jornada.requiereRevision)
         assertEquals(listOf(MotivoRevision.HOROMETRO_AJUSTADO.codigo), jornada.motivosRevision)
+    }
+
+    @Test
+    fun `DEF-02 - el horometro no retrocede (MSG_35) aunque haya motivo`() = runTest {
+        val resultado = useCase(
+            IniciarJornadaParams("EX-01", "frente-1", horometroDeclarado = 990.0, motivoAjuste = "Tablero cambiado")
+        )
+        assertEquals(AppMessage.MSG_35, (resultado as AppResult.Error).message)
+        assertEquals(41L, secuencia.actual)
+        coVerify(exactly = 0) { jornadaRepository.guardarJornada(any()) }
+    }
+
+    @Test
+    fun `DEF-02 - un cierre local mal digitado se puede corregir a la baja hasta el oficial`() = runTest {
+        coEvery { jornadaRepository.obtenerUltimoHorometroFinalLocal("op-42", "EX-01") } returns AppResult.Success(1100.0)
+
+        val corregida = useCase(
+            IniciarJornadaParams("EX-01", "frente-1", horometroDeclarado = 1008.0, motivoAjuste = "Error al digitar ayer")
+        )
+        assertEquals(1008.0, (corregida as AppResult.Success).data.horometroInicial, 0.0)
+        assertTrue(corregida.data.horometroAjustado)
+
+        val bajoOficial = useCase(
+            IniciarJornadaParams("EX-01", "frente-1", horometroDeclarado = 999.0, motivoAjuste = "Error al digitar ayer")
+        )
+        assertEquals(AppMessage.MSG_35, (bajoOficial as AppResult.Error).message)
+    }
+
+    @Test
+    fun `DEF-02 - un salto mayor al tope configurable se rechaza con MSG_36`() = runTest {
+        val sobreTope = useCase(
+            IniciarJornadaParams("EX-01", "frente-1", horometroDeclarado = 1024.1, motivoAjuste = "Trabajo sin registrar")
+        )
+        assertEquals(AppMessage.MSG_36, (sobreTope as AppResult.Error).message)
+
+        val enTope = useCase(
+            IniciarJornadaParams("EX-01", "frente-1", horometroDeclarado = 1024.0, motivoAjuste = "Trabajo sin registrar")
+        )
+        assertEquals(1024.0, (enTope as AppResult.Success).data.horometroInicial, 0.0)
+
+        coEvery { catalogoRepository.obtenerParametros() } returns ParametrosSistema(topeAjusteHorometroHoras = 2.0)
+        val conTopeBajo = useCase(
+            IniciarJornadaParams("EX-01", "frente-1", horometroDeclarado = 1003.0, motivoAjuste = "Trabajo sin registrar")
+        )
+        assertEquals(AppMessage.MSG_36, (conTopeBajo as AppResult.Error).message)
     }
 
     @Test

@@ -9,11 +9,14 @@ package ec.silmay.app.domain.model
 data class ParametrosSistema(
     val toleranciaHorometroHoras: Double = TOLERANCIA_HOROMETRO_POR_DEFECTO,
     /** HU-17 CA1 (D-5): horas sin validar con el servidor antes de bloquear la captura. */
-    val horasCaducidadSesionOffline: Long = HORAS_CADUCIDAD_POR_DEFECTO
+    val horasCaducidadSesionOffline: Long = HORAS_CADUCIDAD_POR_DEFECTO,
+    /** DEF-02: máximo que el horómetro declarado al abrir puede superar a la referencia. */
+    val topeAjusteHorometroHoras: Double = TOPE_AJUSTE_HOROMETRO_POR_DEFECTO
 ) {
     companion object {
         const val TOLERANCIA_HOROMETRO_POR_DEFECTO = 1.0
         const val HORAS_CADUCIDAD_POR_DEFECTO = 72L
+        const val TOPE_AJUSTE_HOROMETRO_POR_DEFECTO = 24.0
     }
 }
 

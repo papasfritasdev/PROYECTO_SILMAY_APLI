@@ -272,10 +272,11 @@ object SyncModule {
         obtenerHorometroReferencia: ObtenerHorometroReferenciaUseCase,
         secuencia: SecuenciaDispositivoRepository,
         reloj: RelojConfiable,
+        catalogoRepository: CatalogoRepository,
         gestorSesion: GestorSesionSegura
     ): IniciarJornadaUseCase = IniciarJornadaUseCase(
         authRepository, dispositivoRepository, jornadaRepository, obtenerHorometroReferencia,
-        secuencia, GeneradorUuidV4(), reloj, gestorSesion
+        secuencia, GeneradorUuidV4(), reloj, catalogoRepository, gestorSesion
     )
 
     @Provides

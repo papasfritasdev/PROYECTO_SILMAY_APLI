@@ -8,6 +8,7 @@ import ec.silmay.app.domain.model.Jornada
 import ec.silmay.app.domain.model.MotivoRevision
 import ec.silmay.app.domain.seguridad.GuardiaCaptura
 import ec.silmay.app.domain.repository.AuthRepository
+import ec.silmay.app.domain.repository.CatalogoRepository
 import ec.silmay.app.domain.repository.DispositivoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
 import ec.silmay.app.domain.repository.SecuenciaDispositivoRepository
@@ -34,7 +35,8 @@ data class IniciarJornadaParams(
  *
  * - Una sola jornada abierta por operador (MSG-14).
  * - Horómetro inicial = horómetro de referencia de la máquina; un valor distinto requiere
- *   motivo (MSG-20) y deja la jornada marcada para revisión.
+ *   motivo (MSG-20) y deja la jornada marcada para revisión. El horómetro no retrocede
+ *   (MSG-35) ni puede saltar más de `topeAjusteHorometroHoras` sobre la referencia (MSG-36, DEF-02).
  * - Hora de inicio confiable; si el reloj del teléfono fue alterado se marca para revisión.
  * - UUID v4, correlativo del dispositivo y metadatos de control.
  *
@@ -48,6 +50,7 @@ class IniciarJornadaUseCase(
     private val secuencia: SecuenciaDispositivoRepository,
     private val generadorUuid: GeneradorUuid,
     private val reloj: RelojConfiable,
+    private val catalogoRepository: CatalogoRepository,
     /** HU-17 CA1/CA3: sesión caducada o cuenta dada de baja bloquean la captura nueva. */
     private val guardia: GuardiaCaptura
 ) {
@@ -79,6 +82,13 @@ class IniciarJornadaUseCase(
         val declarado = params.horometroDeclarado
         if (declarado != null && declarado < 0.0) return AppResult.Error(AppMessage.MSG_24)
         val ajustado = declarado != null && abs(declarado - referencia) > TOLERANCIA_HOROMETRO
+        // DEF-02: no se baja del horómetro oficial; entre el oficial y un cierre local
+        // mayor (posible error de digitación) se acepta con motivo.
+        val piso = obtenerHorometroReferencia.oficial(params.maquinaId.trim()) ?: referencia
+        if (ajustado && declarado!! < piso - TOLERANCIA_HOROMETRO) return AppResult.Error(AppMessage.MSG_35)
+        if (ajustado && declarado!! > referencia + catalogoRepository.obtenerParametros().topeAjusteHorometroHoras + TOLERANCIA_HOROMETRO) {
+            return AppResult.Error(AppMessage.MSG_36)
+        }
         val motivoAjuste = params.motivoAjuste?.trim().orEmpty()
         if (ajustado && motivoAjuste.isEmpty()) return AppResult.Error(AppMessage.MSG_20)
         val horometroInicial = if (ajustado) CalculadoraJornada.redondearUnDecimal(declarado!!) else referencia

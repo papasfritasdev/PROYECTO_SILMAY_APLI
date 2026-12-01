@@ -54,7 +54,7 @@ Registro de turnos de maquinaria pesada.
 - `notificadaFalla` (boolean): `false` por defecto; Cloud Functions la marca `true` tras generar la alerta.
 - `procesada` (boolean): `false` por defecto; Cloud Functions la marca `true` tras acumular el horómetro.
 - `procesadaEn` (timestamp, solo servidor): momento en que `procesarJornada` procesó el cierre.
-- `validacionServidor` (map, solo servidor, Sprint 4): recálculo autoritativo de `procesarJornada`: `coherente` (bool), `motivos` (array de códigos: `horas-brutas-difieren`, `horas-restadas-difieren`, `horas-efectivas-difieren`, `delta-horometro-difiere`, `deduccion-invalida`, `restadas-superan-brutas`, `salida-no-posterior`, `horometro-final-no-mayor`, `horometro-inicial-difiere-de-maquina`, `maquina-inexistente`, `datos-incompletos`), `horasBrutas`, `horasRestadas`, `horasEfectivas`, `deltaHorometro`, `horometroMaquinaAntes`, `horometroMaquinaDespues`. Los valores capturados por el cliente no se modifican.
+- `validacionServidor` (map, solo servidor, Sprint 4): recálculo autoritativo de `procesarJornada`: `coherente` (bool), `motivos` (array de códigos: `horas-brutas-difieren`, `horas-restadas-difieren`, `horas-efectivas-difieren`, `delta-horometro-difiere`, `deduccion-invalida`, `restadas-superan-brutas`, `salida-no-posterior`, `horometro-final-no-mayor`, `horometro-inicial-difiere-de-maquina`, `maquina-inexistente`, `datos-incompletos`), `horasBrutas`, `horasRestadas`, `horasEfectivas`, `deltaHorometro`, `horometroMaquinaAntes`, `horometroMaquinaDespues`, `deltaAcumulado` y `deltaRetenido` (DEF-02: se suma a la máquina como máximo `horasBrutas + toleranciaHorometroHoras`; el exceso queda retenido para revisión). Los valores capturados por el cliente no se modifican.
 - `deducciones` (array of maps): Arreglo embebido de tiempos improductivos:
   - `id` (string): UUID v4 local.
   - `motivo` (string): ID o código del catálogo de motivos.
@@ -71,7 +71,8 @@ Registro de turnos de maquinaria pesada.
   - `controlTiempo` (map, inmutable): evidencia de la hora de inicio `{ fuente: 'servidor' | 'dispositivo', elapsedRealtimeMs, desfaseMs | null, sospechoso: bool }`.
   - `controlTiempoCierre` (map | null): igual para la hora de salida (obligatorio si `estado == 'cerrada'`).
   - `horometroReferencia` (number | null, inmutable): último horómetro conocido de la máquina al abrir.
-  - `horometroAjustado` (bool, inmutable) y `motivoAjusteHorometro` (string | null, inmutable; obligatorio si se ajustó).
+  - `horometroAjustado` (bool, inmutable) y `motivoAjusteHorometro` (string | null, inmutable; obligatorio si se ajustó). El valor declarado no puede ser menor que `maquinaria.horometroActual` (MSG-35) ni superarla en más de `topeAjusteHorometroHoras` (MSG-36); lo valida el móvil (DEF-02).
+  - `motivoExcesoHorometro` (string | null, DEF-02): obligatorio (no vacío) si `motivosRevision` contiene `delta-supera-jornada` (MSG-37); lo exigen las reglas.
   - `requiereRevision` (bool) y `motivosRevision` (array de códigos: `reloj-sospechoso`, `horometro-ajustado`, `delta-supera-jornada`, `delta-inferior-a-horas-efectivas`).
 - Campos de control: `userId`, `deviceId`, `zona`, `createdAtClient`, `syncedAtServer`, `revisionCliente`.
 
@@ -187,6 +188,7 @@ Configuraciones globales del sistema (documento único `sistema`).
 - `umbralProximoMantenimiento` (number, rango 0.0 - 1.0): Por defecto `0.90`.
 - `zonaHoraria` (string): Por defecto `'America/Guayaquil'`.
 - `toleranciaHorometroHoras` (number > 0, opcional, Sprint 4): margen de coherencia Δ horómetro vs horas (HU-18 CA2). Por defecto `1.0`.
+- `topeAjusteHorometroHoras` (number > 0, opcional, DEF-02): máximo que el horómetro declarado al abrir una jornada puede superar a la referencia. Por defecto `24.0`.
 - `horasCaducidadSesionOffline` (integer 1–720, opcional, Sprint 4): horas sin validar la cuenta con el servidor tras las que el móvil bloquea la captura nueva (HU-17 CA1, D-5). Por defecto `72`.
 
 ### 2.12 Colección `auditoria`

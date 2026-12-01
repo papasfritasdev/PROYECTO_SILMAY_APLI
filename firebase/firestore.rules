@@ -225,7 +225,9 @@ service cloud.firestore {
         'revisionCliente',
         // HU-18: control sistémico
         'secuenciaDispositivo', 'controlTiempo', 'controlTiempoCierre', 'horometroReferencia',
-        'horometroAjustado', 'motivoAjusteHorometro', 'requiereRevision', 'motivosRevision'
+        'horometroAjustado', 'motivoAjusteHorometro', 'requiereRevision', 'motivosRevision',
+        // DEF-02: un Δ que supera la jornada exige motivo; el exceso queda en revisión.
+        'motivoExcesoHorometro'
       ]);
     }
 
@@ -258,7 +260,10 @@ service cloud.firestore {
         && optionalString(d.motivoAjusteHorometro)
         && (!d.horometroAjustado || nonEmptyString(d.motivoAjusteHorometro))
         && d.requiereRevision is bool
-        && d.motivosRevision is list;
+        && d.motivosRevision is list
+        && optionalString(d.motivoExcesoHorometro)
+        && (!('delta-supera-jornada' in d.motivosRevision)
+          || (d.motivoExcesoHorometro is string && d.motivoExcesoHorometro.trim().size() > 0));
     }
 
     // Coherencia por estado (business-formulas §1.2: MSG-11, MSG-05, MSG-12).

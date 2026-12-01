@@ -53,6 +53,8 @@ data class JornadaUiState(
     val horometroFinal: String = "",
     val observaciones: String = "",
     val resumenCierre: ResumenCierre? = null,
+    /** DEF-02: justificación si el motor marcó más horas que la jornada. */
+    val motivoExceso: String = "",
     val errorMensaje: AppMessage? = null,
     val camposFaltantes: Boolean = false
 ) {
@@ -192,11 +194,13 @@ class JornadaViewModel @Inject constructor(
 
     fun alCambiarObservaciones(valor: String) = _uiState.update { it.copy(observaciones = valor, errorMensaje = null) }
 
+    fun alCambiarMotivoExceso(valor: String) = _uiState.update { it.copy(motivoExceso = valor, errorMensaje = null) }
+
     private fun parametrosCierre(): CerrarJornadaParams? {
         val estado = _uiState.value
         val jornada = estado.jornadaActiva ?: return null
         val horometro = estado.horometroFinal.toDoubleOrNull() ?: return null
-        return CerrarJornadaParams(jornada.uuid, horometro, estado.observaciones)
+        return CerrarJornadaParams(jornada.uuid, horometro, estado.observaciones, estado.motivoExceso)
     }
 
     /** Paso 1: el sistema calcula el cierre y lo muestra para confirmar. */
@@ -214,7 +218,7 @@ class JornadaViewModel @Inject constructor(
         }
     }
 
-    fun cancelarCierre() = _uiState.update { it.copy(resumenCierre = null) }
+    fun cancelarCierre() = _uiState.update { it.copy(resumenCierre = null, motivoExceso = "", errorMensaje = null) }
 
     /** Paso 2: sellar. La hora de salida se toma de nuevo al confirmar. */
     fun confirmarCierre(onExito: () -> Unit) {
@@ -224,12 +228,21 @@ class JornadaViewModel @Inject constructor(
             when (val resultado = cerrarJornadaUseCase(params)) {
                 is AppResult.Success -> {
                     _uiState.update {
-                        it.copy(procesando = false, resumenCierre = null, jornadaActiva = null, horometroFinal = "", observaciones = "")
+                        it.copy(
+                            procesando = false, resumenCierre = null, jornadaActiva = null,
+                            horometroFinal = "", observaciones = "", motivoExceso = ""
+                        )
                     }
                     onExito()
                 }
+                // MSG-37 se corrige en el mismo diálogo (falta el motivo del exceso).
                 is AppResult.Error -> _uiState.update {
-                    it.copy(procesando = false, resumenCierre = null, errorMensaje = resultado.message)
+                    val mantenerDialogo = resultado.message == AppMessage.MSG_37
+                    it.copy(
+                        procesando = false,
+                        resumenCierre = it.resumenCierre.takeIf { mantenerDialogo },
+                        errorMensaje = resultado.message
+                    )
                 }
             }
         }

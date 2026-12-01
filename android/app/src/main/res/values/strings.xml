@@ -36,6 +36,9 @@
     <string name="msg_32">PIN incorrecto.</string>
     <string name="msg_33">PIN bloqueado tras 5 intentos fallidos. Inicie sesión con su correo y contraseña (requiere conexión).</string>
     <string name="msg_34">Por seguridad, inicie sesión con su correo y contraseña (requiere conexión).</string>
+    <string name="msg_35">El horómetro no puede ser menor que el último registrado para esta máquina.</string>
+    <string name="msg_36">El horómetro supera el máximo permitido sobre el último registrado. Verifique el tablero o comuníquese con su supervisor.</string>
+    <string name="msg_37">El motor marcó más horas que la jornada. Indique el motivo; el exceso quedará retenido hasta que se revise.</string>
 
     <!-- Menú principal por rol (HU-01a CA1) -->
     <string name="menu_titulo_operador">Menú del Operador</string>
@@ -99,6 +102,8 @@
     <string name="jornada_delta_horometro">Δ horómetro</string>
     <string name="jornada_cierre_irreversible">Al sellar, la jornada ya no podrá modificarse.</string>
     <string name="jornada_cierre_revision">Quedará marcada para revisión: %1$s.</string>
+    <string name="jornada_motivo_exceso">Motivo del exceso de horas del motor</string>
+    <string name="jornada_motivo_exceso_ayuda">Solo se sumarán al horómetro de la máquina las horas de la jornada más la tolerancia; el resto queda retenido.</string>
     <string name="jornada_btn_sellar">Sellar jornada</string>
     <string name="jornada_guardado_exitoso">Jornada cerrada y guardada en el dispositivo.</string>
     <string name="unidad_horas">h</string>

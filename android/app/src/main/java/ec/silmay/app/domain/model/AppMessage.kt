@@ -39,7 +39,10 @@ enum class AppMessage(val codigo: String, val texto: String) {
     MSG_31("MSG-31", "Los PIN ingresados no coinciden."),
     MSG_32("MSG-32", "PIN incorrecto."),
     MSG_33("MSG-33", "PIN bloqueado tras 5 intentos fallidos. Inicie sesión con su correo y contraseña (requiere conexión)."),
-    MSG_34("MSG-34", "Por seguridad, inicie sesión con su correo y contraseña (requiere conexión).");
+    MSG_34("MSG-34", "Por seguridad, inicie sesión con su correo y contraseña (requiere conexión)."),
+    MSG_35("MSG-35", "El horómetro no puede ser menor que el último registrado para esta máquina."),
+    MSG_36("MSG-36", "El horómetro supera el máximo permitido sobre el último registrado. Verifique el tablero o comuníquese con su supervisor."),
+    MSG_37("MSG-37", "El motor marcó más horas que la jornada. Indique el motivo; el exceso quedará retenido hasta que se revise.");
 
     companion object {
         fun desdeCodigo(codigo: String): AppMessage? =

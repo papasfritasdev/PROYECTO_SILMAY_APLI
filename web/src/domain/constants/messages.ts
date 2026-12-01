@@ -43,7 +43,10 @@ export const APP_MESSAGES = {
   'MSG-32': 'PIN incorrecto.',
   'MSG-33':
     'PIN bloqueado tras 5 intentos fallidos. Inicie sesión con su correo y contraseña (requiere conexión).',
-  'MSG-34': 'Por seguridad, inicie sesión con su correo y contraseña (requiere conexión).'
+  'MSG-34': 'Por seguridad, inicie sesión con su correo y contraseña (requiere conexión).',
+  'MSG-35': 'El horómetro no puede ser menor que el último registrado para esta máquina.',
+  'MSG-36': 'El horómetro supera el máximo permitido sobre el último registrado. Verifique el tablero o comuníquese con su supervisor.',
+  'MSG-37': 'El motor marcó más horas que la jornada. Indique el motivo; el exceso quedará retenido hasta que se revise.'
 } as const;
 
 export type CodigoMensaje = keyof typeof APP_MESSAGES;

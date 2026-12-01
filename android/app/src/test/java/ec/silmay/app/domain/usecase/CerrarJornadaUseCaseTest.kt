@@ -93,12 +93,31 @@ class CerrarJornadaUseCaseTest {
 
     @Test
     fun `CA2 - delta incoherente no bloquea pero marca revision`() = runTest {
-        val cerrada = (useCase(CerrarJornadaParams("jornada-1", 1012.0)) as AppResult.Success).data // Δ 12 > 8 + 1
+        val cerrada = (useCase(CerrarJornadaParams("jornada-1", 1012.0, motivoExceso = " Traslado con motor ")) as AppResult.Success).data // Δ 12 > 8 + 1
         assertTrue(cerrada.requiereRevision)
         assertEquals(listOf(MotivoRevision.DELTA_SUPERA_JORNADA.codigo), cerrada.motivosRevision)
+        assertEquals("Traslado con motor", cerrada.motivoExcesoHorometro)
 
         val bajo = (useCase(CerrarJornadaParams("jornada-1", 1003.0)) as AppResult.Success).data // Δ 3 < 7 - 1
         assertEquals(listOf(MotivoRevision.DELTA_INFERIOR_A_EFECTIVAS.codigo), bajo.motivosRevision)
+    }
+
+    @Test
+    fun `DEF-02 - un delta que supera la jornada exige motivo (MSG_37) y no guarda`() = runTest {
+        val resumen = (useCase.previsualizar(CerrarJornadaParams("jornada-1", 1100.0)) as AppResult.Success).data
+        assertTrue(resumen.exigeMotivoExceso)
+
+        for (motivo in listOf(null, "   ")) {
+            val resultado = useCase(CerrarJornadaParams("jornada-1", 1100.0, motivoExceso = motivo))
+            assertEquals(AppMessage.MSG_37, (resultado as AppResult.Error).message)
+        }
+        coVerify(exactly = 0) { jornadaRepository.guardarJornada(any()) }
+    }
+
+    @Test
+    fun `DEF-02 - un motivo de exceso sin exceso no se guarda`() = runTest {
+        val cerrada = (useCase(CerrarJornadaParams("jornada-1", 1007.5, motivoExceso = "no aplica")) as AppResult.Success).data
+        assertEquals(null, cerrada.motivoExcesoHorometro)
     }
 
     @Test

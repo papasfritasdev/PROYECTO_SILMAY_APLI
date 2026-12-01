@@ -112,7 +112,8 @@ function jornadaAbierta(uuid: string, userId = "op1", zona = ZONA): DocumentData
     horometroAjustado: false,
     motivoAjusteHorometro: null,
     requiereRevision: false,
-    motivosRevision: []
+    motivosRevision: [],
+    motivoExcesoHorometro: null
   };
 }
 
@@ -435,6 +436,21 @@ describe("jornadas", () => {
         requiereRevision: true,
         motivosRevision: ["horometro-ajustado"]
       })
+    );
+  });
+
+  it("DEF-02: un cierre con delta-supera-jornada exige motivoExcesoHorometro", async () => {
+    const excedida = {
+      ...jornadaCerrada(UUID_A),
+      horometroFinal: 1350.5,
+      deltaHorometro: 100,
+      requiereRevision: true,
+      motivosRevision: ["delta-supera-jornada"]
+    };
+    await assertFails(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), excedida));
+    await assertFails(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...excedida, motivoExcesoHorometro: "  " }));
+    await assertSucceeds(
+      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...excedida, motivoExcesoHorometro: "Motor encendido en traslado" })
     );
   });
 

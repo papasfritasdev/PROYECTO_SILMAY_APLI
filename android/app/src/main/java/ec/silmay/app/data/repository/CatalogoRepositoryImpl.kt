@@ -63,7 +63,9 @@ class CatalogoRepositoryImpl @Inject constructor(
             toleranciaHorometroHoras = doc.getDouble("toleranciaHorometroHoras")?.takeIf { it > 0.0 }
                 ?: ParametrosSistema.TOLERANCIA_HOROMETRO_POR_DEFECTO,
             horasCaducidadSesionOffline = doc.getLong("horasCaducidadSesionOffline")?.takeIf { it in 1L..720L }
-                ?: ParametrosSistema.HORAS_CADUCIDAD_POR_DEFECTO
+                ?: ParametrosSistema.HORAS_CADUCIDAD_POR_DEFECTO,
+            topeAjusteHorometroHoras = doc.getDouble("topeAjusteHorometroHoras")?.takeIf { it > 0.0 }
+                ?: ParametrosSistema.TOPE_AJUSTE_HOROMETRO_POR_DEFECTO
         )
     } catch (e: CancellationException) {
         throw e

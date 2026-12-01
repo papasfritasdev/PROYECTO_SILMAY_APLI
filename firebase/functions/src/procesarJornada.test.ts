@@ -45,7 +45,9 @@ describe("planificarProcesamiento — HT-09 recálculo en servidor", () => {
       horasEfectivas: 7,
       deltaHorometro: 7.5,
       horometroMaquinaAntes: 1000,
-      horometroMaquinaDespues: 1007.5
+      horometroMaquinaDespues: 1007.5,
+      deltaAcumulado: 7.5,
+      deltaRetenido: 0
     });
     expect(plan.horometroMaquinaNuevo).toBe(1007.5);
   });
@@ -156,6 +158,47 @@ describe("HU-18 — control sistémico en el servidor", () => {
       .toEqual(["delta-supera-jornada"]);
     expect(planificarProcesamiento(cierre({ horometroFinal: 1005.8, deltaHorometro: 5.8 }), 1000).validacion.motivos)
       .toEqual(["delta-inferior-a-horas-efectivas"]);
+  });
+
+  it("DEF-02: un Δ que supera la jornada solo acumula brutas + tolerancia y retiene el exceso", () => {
+    // Brutas 8 + tol 1 = 9 acumulables; Δ 100 → 91 retenidas para revisión.
+    const plan = planificarProcesamiento(cierre({ horometroFinal: 1100, deltaHorometro: 100 }), 1000);
+    expect(plan.validacion.motivos).toEqual(["delta-supera-jornada"]);
+    expect(plan.horometroMaquinaNuevo).toBe(1009);
+    expect(plan.validacion).toMatchObject({ deltaAcumulado: 9, deltaRetenido: 91, horometroMaquinaDespues: 1009 });
+  });
+
+  it("DEF-02: cinco jornadas de 7 min con Δ 100 ya no inflan el horómetro de 2 500 a 3 000", () => {
+    let maquina = 2500;
+    for (let i = 0; i < 5; i++) {
+      const inicio = INICIO + i * HORA;
+      const plan = planificarProcesamiento(
+        cierre({
+          horaInicioMs: inicio,
+          horaSalidaMs: inicio + 7 * 60_000,
+          horometroInicial: maquina,
+          horometroFinal: maquina + 100,
+          deducciones: [],
+          horasBrutas: 0.1,
+          horasRestadas: 0,
+          horasEfectivas: 0.1,
+          deltaHorometro: 100
+        }),
+        maquina
+      );
+      expect(plan.validacion.deltaRetenido).toBe(98.9);
+      maquina = plan.horometroMaquinaNuevo ?? maquina;
+    }
+    expect(maquina).toBe(2505.5);
+  });
+
+  it("DEF-02: un horómetro inicial declarado más alto no se suma; se acumula el Δ sobre el de la máquina", () => {
+    const plan = planificarProcesamiento(
+      cierre({ horometroInicial: 1200, horometroFinal: 1207.5, horometroAjustado: true }),
+      1000
+    );
+    expect(plan.validacion.motivos).toEqual(["horometro-ajustado", "horometro-inicial-difiere-de-maquina"]);
+    expect(plan.horometroMaquinaNuevo).toBe(1007.5);
   });
 
   it("la tolerancia se toma de parámetros", () => {

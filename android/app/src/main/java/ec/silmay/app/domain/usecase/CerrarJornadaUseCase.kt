@@ -18,7 +18,9 @@ import ec.silmay.app.domain.tiempo.RelojConfiable
 data class CerrarJornadaParams(
     val jornadaUuid: String,
     val horometroFinal: Double,
-    val observaciones: String? = null
+    val observaciones: String? = null,
+    /** DEF-02: obligatorio si el Δ horómetro supera las horas brutas + tolerancia (MSG-37). */
+    val motivoExceso: String? = null
 )
 
 /** Resultado calculado por el sistema que el operador confirma antes de sellar. */
@@ -28,6 +30,9 @@ data class ResumenCierre(
     val motivosRevision: List<String>
 ) {
     val requiereRevision: Boolean get() = motivosRevision.isNotEmpty()
+
+    /** DEF-02: el motor marcó más horas que la jornada; el cierre exige motivo. */
+    val exigeMotivoExceso: Boolean get() = MotivoRevision.DELTA_SUPERA_JORNADA.codigo in motivosRevision
 }
 
 /**
@@ -36,6 +41,8 @@ data class ResumenCierre(
  * - Hora de salida confiable al confirmar; una pausa en curso se cierra en ese instante.
  * - Fórmulas oficiales sin pisos artificiales (MSG-05, MSG-11, MSG-12, MSG-19, MSG-06).
  * - Coherencia Δ horómetro vs horas (HU-18 CA2) y reloj alterado: no bloquean, marcan revisión.
+ *   Un Δ que supera la jornada exige motivo al sellar (MSG-37); `procesarJornada` retiene
+ *   el exceso sin sumarlo al horómetro de la máquina (DEF-02).
  * - Sellado `cerrada` con revisión de escritura + 1 (inmutable desde el móvil).
  *
  * Puro Kotlin (Clean Architecture estricta).
@@ -53,9 +60,12 @@ class CerrarJornadaUseCase(
         }
 
     suspend operator fun invoke(params: CerrarJornadaParams): AppResult<Jornada> {
-        val (cerrada, _) = when (val preparado = preparar(params)) {
+        val (cerrada, resumen) = when (val preparado = preparar(params)) {
             is AppResult.Success -> preparado.data
             is AppResult.Error -> return preparado
+        }
+        if (resumen.exigeMotivoExceso && cerrada.motivoExcesoHorometro == null) {
+            return AppResult.Error(AppMessage.MSG_37)
         }
         return guardar(jornadaRepository, cerrada)
     }
@@ -104,6 +114,8 @@ class CerrarJornadaUseCase(
             controlTiempoCierre = marca,
             requiereRevision = motivos.isNotEmpty(),
             motivosRevision = motivos,
+            motivoExcesoHorometro = params.motivoExceso?.trim()?.ifBlank { null }
+                ?.takeIf { MotivoRevision.DELTA_SUPERA_JORNADA.codigo in motivos },
             revisionCliente = jornada.revisionCliente + 1
         )
         return AppResult.Success(cerrada to ResumenCierre(calculo, horaSalida, motivos))

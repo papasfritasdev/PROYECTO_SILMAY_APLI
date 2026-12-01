@@ -46,7 +46,9 @@ data class Jornada(
     val motivoAjusteHorometro: String? = null,
     /** El cierre quedó marcado para revisión (CA2/CA3). */
     val requiereRevision: Boolean = false,
-    val motivosRevision: List<String> = emptyList()
+    val motivosRevision: List<String> = emptyList(),
+    /** DEF-02: justificación obligatoria cuando el Δ horómetro supera la jornada. */
+    val motivoExcesoHorometro: String? = null
 ) {
     val estaAbierta: Boolean get() = estado == EstadoJornada.ABIERTA
     val estaCerrada: Boolean get() = estado == EstadoJornada.CERRADA

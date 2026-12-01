@@ -42,6 +42,9 @@ Este catálogo define los textos literales que deben desplegarse en pantalla ant
 | **MSG-32** | `PIN incorrecto.` | PIN erróneo al reabrir la app; se muestran los intentos restantes (HU-17 CA2). Agregado en Sprint 4 (HU-17); **pendiente de aprobación del equipo** (decisión D-8). | M7 (Móvil) |
 | **MSG-33** | `PIN bloqueado tras 5 intentos fallidos. Inicie sesión con su correo y contraseña (requiere conexión).` | Quinto fallo consecutivo del PIN (HU-17 CA2). Agregado en Sprint 4 (HU-17); **pendiente de aprobación del equipo** (decisión D-8). | M7 (Móvil) |
 | **MSG-34** | `Por seguridad, inicie sesión con su correo y contraseña (requiere conexión).` | Sesión sin PIN (anterior a HU-17), revocada por el servidor u "Olvidé mi PIN". Agregado en Sprint 4 (HU-17); **pendiente de aprobación del equipo** (decisión D-8). | M7 (Móvil) |
+| **MSG-35** | `El horómetro no puede ser menor que el último registrado para esta máquina.` | Apertura de jornada con un horómetro declarado menor que el oficial de la máquina (`maquinaria.horometroActual`; el horómetro no retrocede). Agregado en DEF-02 (01/12/2026); **pendiente de aprobación del equipo** (decisión D-8). | M1 (RF-07 / CU-04) |
+| **MSG-36** | `El horómetro supera el máximo permitido sobre el último registrado. Verifique el tablero o comuníquese con su supervisor.` | Apertura con un horómetro declarado mayor que referencia + `topeAjusteHorometroHoras` (24 h por defecto). Agregado en DEF-02 (01/12/2026); **pendiente de aprobación del equipo** (decisión D-8). | M1 (RF-07 / CU-04) |
+| **MSG-37** | `El motor marcó más horas que la jornada. Indique el motivo; el exceso quedará retenido hasta que se revise.` | Cierre con Δ horómetro > horas brutas + tolerancia sin `motivoExcesoHorometro`. Agregado en DEF-02 (01/12/2026); **pendiente de aprobación del equipo** (decisión D-8). | M1 (RF-09 / CU-04) |
 
 ---
 

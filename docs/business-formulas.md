@@ -25,10 +25,13 @@ Este documento especifica la lógica ejecutable, cálculos matemáticos, formato
 ### 1.3 Control sistémico de la jornada (HU-18, Sprint 4)
 - **Hora confiable:** inicio, pausas y salida los fija el sistema con la hora del servidor proyectada con el reloj monotónico del equipo. Si el reloj del teléfono difiere más de 5 min, o retrocede sin referencia del servidor, el registro se marca `reloj-sospechoso`.
 - **Horas restadas:** se registran con "Pausar"/"Reanudar"; $\text{duracionHoras} = \text{redondeo}_1(\text{fin} - \text{inicio})$. Las pausas de menos de 0,1 h se descartan.
-- **Horómetro inicial:** $\text{referencia} = \max(\text{maquinaria.horometroActual}, \text{último horómetro final local})$. Un valor distinto exige motivo y marca `horometro-ajustado`.
+- **Horómetro inicial:** $\text{referencia} = \max(\text{maquinaria.horometroActual}, \text{último horómetro final local})$. Un valor distinto exige motivo y marca `horometro-ajustado`. El horómetro no retrocede: un valor menor que `maquinaria.horometroActual` se rechaza (MSG-35; entre ese valor y un cierre local mayor se acepta con motivo, para corregir un error de digitación), y uno mayor que $\text{referencia} + \text{topeAjusteHorometroHoras}$ (24 h por defecto) también (MSG-36) (DEF-02).
 - **Coherencia del motor (no bloquea, marca revisión):**
   $$\text{Horas Efectivas} - \text{tol} \le \Delta\text{Horómetro} \le \text{Horas Brutas} + \text{tol}$$
   con `tol = parametros/sistema.toleranciaHorometroHoras` (1 h por defecto). Fuera de rango: `delta-supera-jornada` o `delta-inferior-a-horas-efectivas`.
+- **Acumulación en la máquina (DEF-02):** `delta-supera-jornada` exige un motivo al cerrar (MSG-37). `procesarJornada` suma al horómetro de la máquina como máximo
+  $$\Delta_\text{acumulado} = \min(\Delta\text{Horómetro}, \text{Horas Brutas} + \text{tol})$$
+  y deja $\Delta_\text{retenido} = \Delta\text{Horómetro} - \Delta_\text{acumulado}$ pendiente de revisión. Se acumula sobre `maquinaria.horometroActual` y no sobre el horómetro inicial declarado, así que un salto declarado al abrir tampoco se suma.
 
 ---
 

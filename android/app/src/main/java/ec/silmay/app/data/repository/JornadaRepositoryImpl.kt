@@ -143,7 +143,8 @@ class JornadaRepositoryImpl(
             "horometroAjustado" to jornada.horometroAjustado,
             "motivoAjusteHorometro" to jornada.motivoAjusteHorometro,
             "requiereRevision" to jornada.requiereRevision,
-            "motivosRevision" to jornada.motivosRevision
+            "motivosRevision" to jornada.motivosRevision,
+            "motivoExcesoHorometro" to jornada.motivoExcesoHorometro
         )
 
         fun mapearJornada(doc: DocumentSnapshot): Jornada {
@@ -203,7 +204,8 @@ class JornadaRepositoryImpl(
                 horometroAjustado = doc.getBoolean("horometroAjustado") ?: false,
                 motivoAjusteHorometro = doc.getString("motivoAjusteHorometro"),
                 requiereRevision = doc.getBoolean("requiereRevision") ?: false,
-                motivosRevision = (doc.get("motivosRevision") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                motivosRevision = (doc.get("motivosRevision") as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                motivoExcesoHorometro = doc.getString("motivoExcesoHorometro")
             )
         }
     }

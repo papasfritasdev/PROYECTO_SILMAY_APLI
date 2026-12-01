@@ -26,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ec.silmay.app.R
+import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.CalculadoraJornada
 import ec.silmay.app.domain.model.Deduccion
 import ec.silmay.app.domain.model.MotivoRevision
@@ -196,6 +197,16 @@ fun JornadaEnCursoScreen(
                     MensajeEstado(
                         stringResource(R.string.jornada_cierre_revision, textoMotivos(resumen.motivosRevision)),
                         TipoMensaje.ADVERTENCIA
+                    )
+                }
+                if (resumen.exigeMotivoExceso) {
+                    CampoTexto(
+                        etiqueta = stringResource(R.string.jornada_motivo_exceso),
+                        valor = estado.motivoExceso,
+                        onCambio = viewModel::alCambiarMotivoExceso,
+                        ayuda = stringResource(R.string.jornada_motivo_exceso_ayuda),
+                        error = stringResource(R.string.msg_37).takeIf { estado.errorMensaje == AppMessage.MSG_37 },
+                        unaLinea = false
                     )
                 }
                 Text(

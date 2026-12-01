@@ -11,7 +11,9 @@ import { FieldValue } from "firebase-admin/firestore";
  *     Los valores del cliente no se sobrescriben: el recálculo y los motivos de revisión
  *     quedan en `validacionServidor` para auditoría (control sistémico, HU-18).
  *  2. En una transacción suma el Δ horómetro recalculado al `horometroActual` de la máquina
- *     y marca la jornada `procesada: true`. La jornada se relee dentro de la transacción,
+ *     y marca la jornada `procesada: true`. Si el Δ supera las horas brutas + tolerancia
+ *     (DEF-02), solo se acumula ese tope y el exceso queda retenido (`deltaRetenido`)
+ *     hasta que un supervisor lo revise: un horómetro inflado no altera el oficial. La jornada se relee dentro de la transacción,
  *     así una reentrega del evento nunca acumula dos veces (idempotencia).
  *
  * Diferido al Sprint 5 (HU-10/HU-11): notificaciones de falla crítica y de mantenimiento
@@ -72,6 +74,10 @@ export interface ValidacionServidor {
   deltaHorometro: number | null;
   horometroMaquinaAntes: number | null;
   horometroMaquinaDespues: number | null;
+  /** Horas sumadas al horómetro de la máquina (DEF-02). */
+  deltaAcumulado: number;
+  /** Exceso del Δ sobre brutas + tolerancia, pendiente de revisión (DEF-02). */
+  deltaRetenido: number;
 }
 
 export interface PlanProcesamiento {
@@ -125,7 +131,9 @@ export function planificarProcesamiento(
         horasEfectivas: null,
         deltaHorometro: null,
         horometroMaquinaAntes: horometroMaquina,
-        horometroMaquinaDespues: horometroMaquina
+        horometroMaquinaDespues: horometroMaquina,
+        deltaAcumulado: 0,
+        deltaRetenido: 0
       },
       horometroMaquinaNuevo: null
     };
@@ -165,6 +173,11 @@ export function planificarProcesamiento(
   if (cierre.relojSospechoso) motivos.push("reloj-sospechoso");
   if (cierre.horometroAjustado) motivos.push("horometro-ajustado");
 
+  // DEF-02: el desgaste acumulable nunca supera el tiempo transcurrido (+ tolerancia).
+  const deltaAcumulable = deltaHorometro > 0 ? Math.min(deltaHorometro, redondear1(horasBrutas + toleranciaHoras)) : 0;
+  const deltaAcumulado = horasBrutas > 0 ? redondear1(deltaAcumulable) : 0;
+  const deltaRetenido = redondear1(Math.max(0, deltaHorometro) - deltaAcumulado);
+
   let horometroMaquinaNuevo: number | null = null;
   if (horometroMaquina === null) {
     motivos.push("maquina-inexistente");
@@ -172,8 +185,9 @@ export function planificarProcesamiento(
     if (Math.abs(horometroInicial - horometroMaquina) > TOLERANCIA + EPSILON) {
       motivos.push("horometro-inicial-difiere-de-maquina");
     }
-    // Se acumula el Δ recalculado (nunca el valor enviado por el cliente) y solo si es positivo.
-    if (deltaHorometro > 0) horometroMaquinaNuevo = redondear1(horometroMaquina + deltaHorometro);
+    // Se acumula el Δ recalculado (nunca el valor enviado por el cliente) sobre el horómetro
+    // de la máquina, no sobre el inicial declarado: un salto declarado al abrir no se suma.
+    if (deltaAcumulado > 0) horometroMaquinaNuevo = redondear1(horometroMaquina + deltaAcumulado);
   }
 
   return {
@@ -185,7 +199,9 @@ export function planificarProcesamiento(
       horasEfectivas,
       deltaHorometro,
       horometroMaquinaAntes: horometroMaquina,
-      horometroMaquinaDespues: horometroMaquinaNuevo ?? horometroMaquina
+      horometroMaquinaDespues: horometroMaquinaNuevo ?? horometroMaquina,
+      deltaAcumulado: horometroMaquinaNuevo === null ? 0 : deltaAcumulado,
+      deltaRetenido: horometroMaquinaNuevo === null ? 0 : deltaRetenido
     },
     horometroMaquinaNuevo
   };
