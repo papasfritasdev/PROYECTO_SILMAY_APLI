@@ -4,25 +4,26 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.Source
 import ec.silmay.app.data.mapper.ControlTiempoMapper
 import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.CierreCaja
 import ec.silmay.app.domain.model.ColeccionOperativa
+import ec.silmay.app.domain.model.EscrituraIndice
 import ec.silmay.app.domain.model.EstadoValidacion
 import ec.silmay.app.domain.model.MetadatosControl
 import ec.silmay.app.domain.model.TotalesCaja
 import ec.silmay.app.domain.repository.CierreCajaRepository
 import ec.silmay.app.domain.repository.RegistroOperativoRepository
-import kotlinx.coroutines.tasks.await
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Cierres de caja offline-first (HU-19): escritura con UUID v4 + `set()` mediante
- * [RegistroOperativoRepository] y lecturas de la caché local (operan sin red).
+ * [RegistroOperativoRepository], junto con el índice `cierresCajaDia/{userId}_{fecha}` en
+ * el mismo lote (un cierre por día, DEF-04). Las lecturas consultan el servidor cuando hay
+ * red y la caché local sin ella.
  */
 class CierreCajaRepositoryImpl(
     private val firestore: FirebaseFirestore,
@@ -37,14 +38,21 @@ class CierreCajaRepositoryImpl(
             deviceId = cierre.deviceId,
             zona = cierre.zona
         )
-        return registroOperativoRepository.guardar(ColeccionOperativa.CIERRES_CAJA, metadatos, aDocumento(cierre))
+        val indice = EscrituraIndice(
+            EscrituraIndice.CIERRES_CAJA_DIA,
+            EscrituraIndice.idCierreCajaDia(cierre.userId, cierre.fecha),
+            mapOf("cierreId" to cierre.uuid, "userId" to cierre.userId, "fecha" to cierre.fecha, "zona" to cierre.zona)
+        )
+        return registroOperativoRepository.guardarConIndices(
+            ColeccionOperativa.CIERRES_CAJA, metadatos, aDocumento(cierre), listOf(indice)
+        )
     }
 
     private fun delUsuario(userId: String): Query =
         firestore.collection(ColeccionOperativa.CIERRES_CAJA.valor).whereEqualTo("userId", userId)
 
     override suspend fun obtenerCierre(userId: String, fecha: String): AppResult<CierreCaja?> = consultar {
-        delUsuario(userId).whereEqualTo("fecha", fecha).get(Source.CACHE).await()
+        delUsuario(userId).whereEqualTo("fecha", fecha).leerServidorPrimero()
             .documents.firstOrNull { it.exists() }?.let(::mapearCierre)
     }
 
@@ -53,7 +61,7 @@ class CierreCajaRepositoryImpl(
             .whereLessThan("fecha", fecha)
             .orderBy("fecha", Query.Direction.DESCENDING)
             .limit(1)
-            .get(Source.CACHE).await()
+            .leerServidorPrimero()
             .documents.firstOrNull { it.exists() }?.let(::mapearCierre)
     }
 

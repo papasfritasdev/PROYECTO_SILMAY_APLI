@@ -290,6 +290,64 @@ class ColaSincronizacionEmuladorTest {
         assertEquals(1L, enServidor.getLong("revisionCliente"))
     }
 
+    @Test
+    fun def05_tras_reinstalar_se_recupera_la_jornada_abierta_y_una_segunda_apertura_se_rechaza() = runBlocking {
+        val firestore = firestoreActiva()
+        val jornadas = JornadaRepositoryImpl(firestore, repositorioOperativo(firestore))
+        val inicio = System.currentTimeMillis() - 3_600_000L
+        val primera = Jornada(
+            uuid = UUID.randomUUID().toString(),
+            maquinaId = "EXC-01",
+            lugarId = "frente-1",
+            horaInicioMillis = inicio,
+            createdAtClientMillis = inicio,
+            horometroInicial = 1250.0,
+            secuenciaDispositivo = 1,
+            controlTiempo = MarcaTiempo(inicio, 1L, FuenteTiempo.SERVIDOR, 0L, false),
+            userId = uid,
+            deviceId = DispositivoRepositoryImpl(prefsDispositivo).obtenerDeviceId(),
+            zona = ZONA
+        )
+        assertTrue(jornadas.guardarJornada(primera) is AppResult.Success)
+        withTimeout(ESPERA_SYNC_MS) { firestore.waitForPendingWrites().await() }
+        assertTrue(firestore.collection("jornadaAbierta").document(uid).get(Source.SERVER).await().exists())
+
+        // "Reinstalar": caché local vacía.
+        firestore.terminate().await()
+        firestore.clearPersistence().await()
+        val limpia = firestoreActiva()
+        val repoLimpio = JornadaRepositoryImpl(limpia, repositorioOperativo(limpia))
+
+        // La jornada abierta del servidor aparece (antes: la caché vacía devolvía null).
+        val recuperada = (repoLimpio.obtenerJornadaAbierta(uid) as AppResult.Success).data
+        assertEquals(primera.uuid, recuperada?.uuid)
+
+        // Aun forzando una segunda apertura (el caso de uso lo impide con MSG-14), las reglas
+        // rechazan el lote completo porque jornadaAbierta/{uid} ya está reservado.
+        val segunda = primera.copy(uuid = UUID.randomUUID().toString(), secuenciaDispositivo = 2)
+        assertTrue(repoLimpio.guardarJornada(segunda) is AppResult.Success)
+        val resultado = withTimeout(ESPERA_SYNC_MS) { worker(limpia).doWork() }
+        assertEquals(ListenableWorker.Result.success(), resultado)
+        val rechazado = BitacoraPendientesPreferencias(prefsSync).listarRechazados().single()
+        assertEquals(segunda.uuid, rechazado.uuid)
+
+        // El cierre de la primera libera el índice en el mismo lote.
+        val cierre = primera.copy(
+            estado = EstadoJornada.CERRADA,
+            horaSalidaMillis = System.currentTimeMillis(),
+            horometroFinal = 1251.0,
+            horasBrutas = 1.0,
+            horasEfectivas = 1.0,
+            deltaHorometro = 1.0,
+            controlTiempoCierre = MarcaTiempo(System.currentTimeMillis(), 2L, FuenteTiempo.SERVIDOR, 0L, false),
+            revisionCliente = 2
+        )
+        assertTrue(repoLimpio.guardarJornada(cierre) is AppResult.Success)
+        withTimeout(ESPERA_SYNC_MS) { limpia.waitForPendingWrites().await() }
+        assertEquals("cerrada", limpia.collection("jornadas").document(primera.uuid).get(Source.SERVER).await().getString("estado"))
+        assertTrue(!limpia.collection("jornadaAbierta").document(uid).get(Source.SERVER).await().exists())
+    }
+
     // ---------------------------------------------------------------- utilidades
 
     private fun worker(firestore: FirebaseFirestore): SincronizacionWorker =

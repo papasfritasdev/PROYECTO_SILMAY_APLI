@@ -10,6 +10,7 @@ import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.ColeccionOperativa
 import ec.silmay.app.domain.model.Coordenadas
 import ec.silmay.app.domain.model.Deduccion
+import ec.silmay.app.domain.model.EscrituraIndice
 import ec.silmay.app.domain.model.EstadoJornada
 import ec.silmay.app.domain.model.Jornada
 import ec.silmay.app.domain.model.MetadatosControl
@@ -39,19 +40,37 @@ class JornadaRepositoryImpl(
             zona = jornada.zona,
             revisionCliente = jornada.revisionCliente
         )
-        return registroOperativoRepository.guardar(ColeccionOperativa.JORNADAS, metadatos, aDocumento(jornada))
+        return registroOperativoRepository.guardarConIndices(
+            ColeccionOperativa.JORNADAS, metadatos, aDocumento(jornada), indicesDe(jornada)
+        )
     }
 
+    /**
+     * DEF-05: la apertura reserva `jornadaAbierta/{userId}` y el cierre lo libera, en el
+     * mismo lote. Una pausa (actualización de una jornada abierta) no lo toca.
+     */
+    private fun indicesDe(jornada: Jornada): List<EscrituraIndice> = when {
+        jornada.estaAbierta && jornada.revisionCliente == MetadatosControl.REVISION_INICIAL -> listOf(
+            EscrituraIndice(
+                EscrituraIndice.JORNADA_ABIERTA, jornada.userId,
+                mapOf("jornadaId" to jornada.uuid, "userId" to jornada.userId)
+            )
+        )
+        jornada.estaCerrada && jornada.revisionCliente > MetadatosControl.REVISION_INICIAL ->
+            listOf(EscrituraIndice(EscrituraIndice.JORNADA_ABIERTA, jornada.userId, null))
+        else -> emptyList()
+    }
+
+    /**
+     * HU-04 CA4 / DEF-05: con red se consulta el servidor, así una jornada abierta en otro
+     * equipo o antes de reinstalar la app aparece y se puede continuar o cerrar.
+     */
     override suspend fun obtenerJornadaAbierta(userId: String): AppResult<Jornada?> = consultar {
-        val query = firestore.collection(ColeccionOperativa.JORNADAS.valor)
+        firestore.collection(ColeccionOperativa.JORNADAS.valor)
             .whereEqualTo("userId", userId)
             .whereEqualTo("estado", EstadoJornada.ABIERTA.valor)
-        val snapshot = try {
-            query.get(Source.CACHE).await()
-        } catch (_: Exception) {
-            query.get(Source.DEFAULT).await()
-        }
-        snapshot.documents.firstOrNull { it.exists() }?.let(::mapearJornada)
+            .leerServidorPrimero()
+            .documents.firstOrNull { it.exists() }?.let(::mapearJornada)
     }
 
     override suspend fun obtenerJornadaPorUuid(uuid: String): AppResult<Jornada?> = consultar {

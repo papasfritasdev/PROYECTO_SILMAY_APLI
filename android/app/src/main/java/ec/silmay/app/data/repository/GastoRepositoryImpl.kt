@@ -71,7 +71,8 @@ class GastoRepositoryImpl(
     override suspend fun listarGastos(userId: String, desdeMillis: Long, hastaMillis: Long): AppResult<List<Gasto>> =
         try {
             AppResult.Success(
-                consulta(userId, desdeMillis, hastaMillis).get(Source.CACHE).await()
+                // Servidor primero (DEF-04); incluye los gastos aún sin enviar.
+                consulta(userId, desdeMillis, hastaMillis).leerServidorPrimero()
                     .documents.filter { it.exists() }.map(::mapearGasto)
             )
         } catch (e: CancellationException) {

@@ -21,7 +21,8 @@ import {
   serverTimestamp,
   setDoc,
   Timestamp,
-  updateDoc
+  updateDoc,
+  writeBatch
 } from "firebase/firestore";
 
 type Firestore = ReturnType<ReturnType<RulesTestEnvironment["authenticatedContext"]>["firestore"]>;
@@ -193,6 +194,27 @@ function maquina(codigo: string, overrides: DocumentData = {}): DocumentData {
 const UUID_A = "6f1c2b9e-3d4a-4b5c-9e8f-0a1b2c3d4e5f";
 const UUID_B = "7a2d3c0f-4e5b-4c6d-8f90-1b2c3d4e5f60";
 
+/**
+ * Alta de jornada como la hace el móvil (DEF-05): si se abre, el mismo lote reserva el
+ * índice `jornadaAbierta/{uid}`.
+ */
+function abrir(uid: string, id: string, datos: DocumentData): Promise<void> {
+  const f = db(uid);
+  const lote = writeBatch(f);
+  lote.set(doc(f, `jornadas/${id}`), datos);
+  if (datos.estado === "abierta") lote.set(doc(f, `jornadaAbierta/${uid}`), { jornadaId: id, userId: uid });
+  return lote.commit();
+}
+
+/** Cierre de jornada como lo hace el móvil: el mismo lote libera el índice. */
+function cerrar(uid: string, id: string, datos: DocumentData): Promise<void> {
+  const f = db(uid);
+  const lote = writeBatch(f);
+  lote.set(doc(f, `jornadas/${id}`), datos);
+  lote.delete(doc(f, `jornadaAbierta/${uid}`));
+  return lote.commit();
+}
+
 beforeAll(async () => {
   env = await initializeTestEnvironment({
     projectId: "silmay-dev",
@@ -259,34 +281,34 @@ describe("usuarios", () => {
 // =============================================================================
 describe("jornadas", () => {
   it("el operador crea una jornada abierta válida con UUID v4 como ID", async () => {
-    await assertSucceeds(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaAbierta(UUID_A)));
+    await assertSucceeds(abrir("op1", UUID_A, jornadaAbierta(UUID_A)));
   });
 
   it("el supervisor también puede registrar jornadas en móvil", async () => {
     await assertSucceeds(
-      setDoc(doc(db("sup1"), `jornadas/${UUID_A}`), jornadaAbierta(UUID_A, "sup1"))
+      abrir("sup1", UUID_A, jornadaAbierta(UUID_A, "sup1"))
     );
   });
 
   it("rechaza uuid distinto del Document ID", async () => {
-    await assertFails(setDoc(doc(db("op1"), `jornadas/${UUID_B}`), jornadaAbierta(UUID_A)));
+    await assertFails(abrir("op1", UUID_B, jornadaAbierta(UUID_A)));
   });
 
   it("rechaza suplantar el userId de otro operador", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaAbierta(UUID_A, "op2"))
+      abrir("op1", UUID_A, jornadaAbierta(UUID_A, "op2"))
     );
   });
 
   it("rechaza una zona distinta a la zonaAsignada del usuario (ADR-0010)", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaAbierta(UUID_A, "op1", OTRA_ZONA))
+      abrir("op1", UUID_A, jornadaAbierta(UUID_A, "op1", OTRA_ZONA))
     );
   });
 
   it("rechaza syncedAtServer que no sea serverTimestamp()", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
+      abrir("op1", UUID_A, {
         ...jornadaAbierta(UUID_A),
         syncedAtServer: ts(0)
       })
@@ -295,10 +317,10 @@ describe("jornadas", () => {
 
   it("rechaza que el cliente marque procesada o notificadaFalla en true", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), procesada: true })
+      abrir("op1", UUID_A, { ...jornadaAbierta(UUID_A), procesada: true })
     );
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
+      abrir("op1", UUID_A, {
         ...jornadaAbierta(UUID_A),
         notificadaFalla: true
       })
@@ -307,38 +329,38 @@ describe("jornadas", () => {
 
   it("rechaza campos fuera del esquema canónico", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), extra: 1 })
+      abrir("op1", UUID_A, { ...jornadaAbierta(UUID_A), extra: 1 })
     );
   });
 
   it("rechaza campos obligatorios faltantes", async () => {
     const incompleta = jornadaAbierta(UUID_A);
     delete incompleta.deviceId;
-    await assertFails(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), incompleta));
+    await assertFails(abrir("op1", UUID_A, incompleta));
   });
 
   it("contador y admin no capturan jornadas (roles web)", async () => {
     await assertFails(
-      setDoc(doc(db("contador1"), `jornadas/${UUID_A}`), jornadaAbierta(UUID_A, "contador1"))
+      abrir("contador1", UUID_A, jornadaAbierta(UUID_A, "contador1"))
     );
     await assertFails(
-      setDoc(doc(db("admin1"), `jornadas/${UUID_A}`), jornadaAbierta(UUID_A, "admin1"))
+      abrir("admin1", UUID_A, jornadaAbierta(UUID_A, "admin1"))
     );
   });
 
   it("baja lógica: un operador con estado false no puede escribir", async () => {
     await assertFails(
-      setDoc(doc(db("opInactivo"), `jornadas/${UUID_A}`), jornadaAbierta(UUID_A, "opInactivo"))
+      abrir("opInactivo", UUID_A, jornadaAbierta(UUID_A, "opInactivo"))
     );
   });
 
   it("acepta crear directamente una jornada cerrada coherente (captura offline)", async () => {
-    await assertSucceeds(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaCerrada(UUID_A)));
+    await assertSucceeds(abrir("op1", UUID_A, jornadaCerrada(UUID_A)));
   });
 
   it("MSG-05: rechaza horometroFinal <= horometroInicial", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
+      abrir("op1", UUID_A, {
         ...jornadaCerrada(UUID_A),
         horometroFinal: 1250.5
       })
@@ -347,7 +369,7 @@ describe("jornadas", () => {
 
   it("MSG-11: rechaza horaSalida <= horaInicio", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
+      abrir("op1", UUID_A, {
         ...jornadaCerrada(UUID_A),
         horaSalida: ts(-8)
       })
@@ -356,7 +378,7 @@ describe("jornadas", () => {
 
   it("MSG-12: rechaza horasRestadas >= horasBrutas", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
+      abrir("op1", UUID_A, {
         ...jornadaCerrada(UUID_A),
         horasRestadas: 8.0
       })
@@ -365,11 +387,45 @@ describe("jornadas", () => {
 
   it("rechaza una jornada abierta con datos de cierre", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
+      abrir("op1", UUID_A, {
         ...jornadaAbierta(UUID_A),
         horometroFinal: 1300
       })
     );
+  });
+
+  it("DEF-05: con una jornada abierta en el servidor se rechaza abrir otra (otro equipo o app reinstalada)", async () => {
+    await assertSucceeds(abrir("op1", UUID_A, jornadaAbierta(UUID_A)));
+    await assertFails(abrir("op1", UUID_B, jornadaAbierta(UUID_B)));
+    // Sin el índice tampoco: la apertura debe reservarlo en el mismo lote.
+    await assertFails(setDoc(doc(db("op1"), `jornadas/${UUID_B}`), jornadaAbierta(UUID_B)));
+  });
+
+  it("DEF-05: el reintento idéntico del lote de apertura se acepta", async () => {
+    await assertSucceeds(abrir("op1", UUID_A, jornadaAbierta(UUID_A)));
+    await assertSucceeds(abrir("op1", UUID_A, jornadaAbierta(UUID_A)));
+  });
+
+  it("DEF-05: el cierre libera el índice y permite abrir la siguiente", async () => {
+    await assertSucceeds(abrir("op1", UUID_A, jornadaAbierta(UUID_A)));
+    // Cerrar sin liberar el índice se rechaza.
+    await assertFails(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), jornadaCerrada(UUID_A, "op1", 2)));
+    await assertSucceeds(cerrar("op1", UUID_A, jornadaCerrada(UUID_A, "op1", 2)));
+    await assertSucceeds(abrir("op1", UUID_B, jornadaAbierta(UUID_B)));
+  });
+
+  it("DEF-05: una jornada abierta antes del índice se cierra igual", async () => {
+    await sembrar(`jornadas/${UUID_A}`, { ...jornadaAbierta(UUID_A), syncedAtServer: ts(0) });
+    await assertSucceeds(cerrar("op1", UUID_A, jornadaCerrada(UUID_A, "op1", 2)));
+  });
+
+  it("DEF-05: el índice no se libera sin cerrar, ni lo toca otro usuario", async () => {
+    await assertSucceeds(abrir("op1", UUID_A, jornadaAbierta(UUID_A)));
+    await assertFails(deleteDoc(doc(db("op1"), "jornadaAbierta/op1")));
+    await assertFails(deleteDoc(doc(db("op2"), "jornadaAbierta/op1")));
+    await assertFails(setDoc(doc(db("op2"), "jornadaAbierta/op2"), { jornadaId: UUID_A, userId: "op2" }));
+    await assertSucceeds(getDoc(doc(db("op1"), "jornadaAbierta/op1")));
+    await assertFails(getDoc(doc(db("op2"), "jornadaAbierta/op1")));
   });
 
   it("el titular cierra su jornada abierta (revisionCliente + 1)", async () => {
@@ -381,10 +437,10 @@ describe("jornadas", () => {
 
   it("HT-13: el alta exige revisionCliente == 1", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), revisionCliente: 2 })
+      abrir("op1", UUID_A, { ...jornadaAbierta(UUID_A), revisionCliente: 2 })
     );
     const { revisionCliente: _omitida, ...sinRevision } = jornadaAbierta(UUID_A);
-    await assertFails(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), sinRevision));
+    await assertFails(abrir("op1", UUID_A, sinRevision));
   });
 
   it("HT-13: una actualización sin incrementar la revisión se rechaza", async () => {
@@ -426,10 +482,10 @@ describe("jornadas", () => {
 
   it("HU-18 CA1: un horómetro ajustado exige motivo", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), horometroAjustado: true })
+      abrir("op1", UUID_A, { ...jornadaAbierta(UUID_A), horometroAjustado: true })
     );
     await assertSucceeds(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), {
+      abrir("op1", UUID_A, {
         ...jornadaAbierta(UUID_A),
         horometroAjustado: true,
         motivoAjusteHorometro: "Cambio de tablero",
@@ -447,23 +503,23 @@ describe("jornadas", () => {
       requiereRevision: true,
       motivosRevision: ["delta-supera-jornada"]
     };
-    await assertFails(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), excedida));
-    await assertFails(setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...excedida, motivoExcesoHorometro: "  " }));
+    await assertFails(abrir("op1", UUID_A, excedida));
+    await assertFails(abrir("op1", UUID_A, { ...excedida, motivoExcesoHorometro: "  " }));
     await assertSucceeds(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...excedida, motivoExcesoHorometro: "Motor encendido en traslado" })
+      abrir("op1", UUID_A, { ...excedida, motivoExcesoHorometro: "Motor encendido en traslado" })
     );
   });
 
   it("HU-18 CA3/CA4: secuencia y controlTiempo son obligatorios", async () => {
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), secuenciaDispositivo: 0 })
+      abrir("op1", UUID_A, { ...jornadaAbierta(UUID_A), secuenciaDispositivo: 0 })
     );
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaAbierta(UUID_A), controlTiempo: null })
+      abrir("op1", UUID_A, { ...jornadaAbierta(UUID_A), controlTiempo: null })
     );
     // Cerrada sin evidencia de la hora de salida.
     await assertFails(
-      setDoc(doc(db("op1"), `jornadas/${UUID_A}`), { ...jornadaCerrada(UUID_A), controlTiempoCierre: null })
+      abrir("op1", UUID_A, { ...jornadaCerrada(UUID_A), controlTiempoCierre: null })
     );
   });
 
@@ -779,28 +835,62 @@ describe("cierresCaja (HU-19)", () => {
   }
   const ref = (uid: string) => doc(db(uid), `cierresCaja/${UUID_A}`);
 
+  /** Cierre como lo hace el móvil (DEF-04): el mismo lote reserva `cierresCajaDia/{uid}_{fecha}`. */
+  function cerrarCaja(uid: string, datos: DocumentData, id = UUID_A): Promise<void> {
+    const f = db(uid);
+    const lote = writeBatch(f);
+    lote.set(doc(f, `cierresCaja/${id}`), datos);
+    lote.set(doc(f, `cierresCajaDia/${datos.userId}_${datos.fecha}`), {
+      cierreId: id, userId: datos.userId, fecha: datos.fecha, zona: datos.zona
+    });
+    return lote.commit();
+  }
+
   it("el operador cierra su caja con el cuadre exacto", async () => {
-    await assertSucceeds(setDoc(ref("op1"), cierre(UUID_A)));
+    await assertSucceeds(cerrarCaja("op1", cierre(UUID_A)));
+  });
+
+  it("DEF-04: un segundo cierre del mismo día se rechaza; el de otro día no", async () => {
+    await assertSucceeds(cerrarCaja("op1", cierre(UUID_A)));
+    await assertFails(cerrarCaja("op1", cierre(UUID_B), UUID_B));
+    await assertSucceeds(cerrarCaja("op1", cierre(UUID_B, { fecha: "2026-12-12" }), UUID_B));
+  });
+
+  it("DEF-04: sin el índice del día, o con un índice que no corresponde, se rechaza", async () => {
+    await assertFails(setDoc(ref("op1"), cierre(UUID_A)));
+    const f = db("op1");
+    const lote = writeBatch(f);
+    lote.set(doc(f, `cierresCaja/${UUID_A}`), cierre(UUID_A));
+    lote.set(doc(f, "cierresCajaDia/op1_2026-12-12"), { cierreId: UUID_A, userId: "op1", fecha: "2026-12-12", zona: ZONA });
+    await assertFails(lote.commit());
+  });
+
+  it("DEF-04: el reintento idéntico del lote se acepta y el índice no se borra", async () => {
+    await assertSucceeds(cerrarCaja("op1", cierre(UUID_A)));
+    await assertSucceeds(cerrarCaja("op1", cierre(UUID_A)));
+    await assertFails(deleteDoc(doc(db("op1"), "cierresCajaDia/op1_2026-12-11")));
+    await assertSucceeds(getDoc(doc(db("op1"), "cierresCajaDia/op1_2026-12-11")));
+    await assertFails(getDoc(doc(db("op2"), "cierresCajaDia/op1_2026-12-11")));
   });
 
   it("rechaza un efectivo esperado que no cuadra con lo registrado", async () => {
-    await assertFails(setDoc(ref("op1"), cierre(UUID_A, { efectivoEsperadoUSD: 200, efectivoContadoUSD: 200 })));
+    await assertFails(cerrarCaja("op1", cierre(UUID_A, { efectivoEsperadoUSD: 200, efectivoContadoUSD: 200 })));
   });
 
   it("MSG-27: un descuadre exige motivo", async () => {
     const faltante = { efectivoContadoUSD: 150, diferenciaUSD: -4.5, entregadoUSD: 150, saldoFinalUSD: 0 };
-    await assertFails(setDoc(ref("op1"), cierre(UUID_A, faltante)));
-    await assertSucceeds(setDoc(ref("op1"), cierre(UUID_A, { ...faltante, motivoDiferencia: "Vuelto mal entregado" })));
+    await assertFails(cerrarCaja("op1", cierre(UUID_A, faltante)));
+    await assertSucceeds(cerrarCaja("op1", cierre(UUID_A, { ...faltante, motivoDiferencia: "Vuelto mal entregado" })));
   });
 
   it("la diferencia y el saldo final deben ser los calculados", async () => {
-    await assertFails(setDoc(ref("op1"), cierre(UUID_A, { diferenciaUSD: 5 })));
-    await assertFails(setDoc(ref("op1"), cierre(UUID_A, { saldoFinalUSD: 10 })));
+    await assertFails(cerrarCaja("op1", cierre(UUID_A, { diferenciaUSD: 5 })));
+    await assertFails(cerrarCaja("op1", cierre(UUID_A, { saldoFinalUSD: 10 })));
   });
 
   it("no se entrega más de lo contado ni se ocultan registros", async () => {
-    await assertFails(setDoc(ref("op1"), cierre(UUID_A, { entregadoUSD: 200, saldoFinalUSD: -45.5 })));
-    await assertFails(setDoc(ref("op1"), cierre(UUID_A, { despachosIds: ["d1"] })));
+    await assertFails(cerrarCaja("op1", cierre(UUID_A, { entregadoUSD: 200, saldoFinalUSD: -45.5 })));
+    await assertFails(cerrarCaja("op1", cierre(UUID_A, { despachosIds: ["d1"] })));
   });
 
   it("es inmutable para el operador; el contador lo valida; nadie lo borra", async () => {

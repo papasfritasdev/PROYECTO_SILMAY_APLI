@@ -12,6 +12,7 @@ import com.google.firebase.firestore.Source
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.ColeccionOperativa
 import ec.silmay.app.domain.model.Deduccion
+import ec.silmay.app.domain.model.EscrituraIndice
 import ec.silmay.app.domain.model.EstadoJornada
 import ec.silmay.app.domain.model.Jornada
 import ec.silmay.app.domain.model.MetadatosControl
@@ -77,10 +78,11 @@ class JornadaRepositoryImplTest {
         val slotDatos = slot<Map<String, Any?>>()
 
         coEvery {
-            registroOperativoRepository.guardar(
+            registroOperativoRepository.guardarConIndices(
                 capture(slotColeccion),
                 capture(slotMetadatos),
-                capture(slotDatos)
+                capture(slotDatos),
+                emptyList()
             )
         } returns AppResult.Success("jornada-uuid-1")
 
@@ -149,6 +151,73 @@ class JornadaRepositoryImplTest {
         assertEquals(5L, jornada?.secuenciaDispositivo)
         assertEquals(1_700_000_000_000L, jornada?.controlTiempo?.millis)
         assertEquals(listOf("reloj-sospechoso"), jornada?.motivosRevision)
+    }
+
+    private fun indicesAlGuardar(jornada: Jornada): List<EscrituraIndice> {
+        val indices = slot<List<EscrituraIndice>>()
+        coEvery { registroOperativoRepository.guardarConIndices(any(), any(), any(), capture(indices)) } returns
+            AppResult.Success(jornada.uuid)
+        kotlinx.coroutines.runBlocking { repo.guardarJornada(jornada) }
+        return indices.captured
+    }
+
+    @Test
+    fun `DEF-05 - la apertura reserva el indice, el cierre lo libera y la pausa no lo toca`() {
+        val abierta = jornadaPrueba.copy(estado = EstadoJornada.ABIERTA, revisionCliente = 1)
+        assertEquals(
+            listOf(EscrituraIndice("jornadaAbierta", "usr-1", mapOf("jornadaId" to "jornada-uuid-1", "userId" to "usr-1"))),
+            indicesAlGuardar(abierta)
+        )
+        assertEquals(emptyList<EscrituraIndice>(), indicesAlGuardar(abierta.copy(revisionCliente = 2)))
+        assertEquals(
+            listOf(EscrituraIndice("jornadaAbierta", "usr-1", null)),
+            indicesAlGuardar(jornadaPrueba.copy(revisionCliente = 3))
+        )
+    }
+
+    @Test
+    fun `DEF-05 - obtenerJornadaAbierta prefiere el servidor (cache vacia tras reinstalar)`() = runTest {
+        val colJornadas: CollectionReference = mockk()
+        val queryUser: Query = mockk()
+        val queryEstado: Query = mockk()
+        val vacio: QuerySnapshot = mockk()
+        val delServidor: QuerySnapshot = mockk()
+        val doc = instantanea(
+            "j-servidor",
+            mapOf(
+                "uuid" to "j-servidor", "maquinaId" to "EX-01", "lugarId" to "frente-1",
+                "horaInicio" to Timestamp(Date(1_700_000_000_000L)), "horometroInicial" to 1000.0,
+                "estado" to "abierta", "userId" to "usr-1"
+            )
+        )
+        every { firestore.collection(ColeccionOperativa.JORNADAS.valor) } returns colJornadas
+        every { colJornadas.whereEqualTo("userId", "usr-1") } returns queryUser
+        every { queryUser.whereEqualTo("estado", "abierta") } returns queryEstado
+        every { queryEstado.get(Source.CACHE) } returns Tasks.forResult(vacio)
+        every { queryEstado.get(Source.SERVER) } returns Tasks.forResult(delServidor)
+        every { vacio.documents } returns emptyList()
+        every { delServidor.documents } returns listOf(doc)
+
+        val jornada = (repo.obtenerJornadaAbierta("usr-1") as AppResult.Success).data
+
+        assertEquals("j-servidor", jornada?.uuid)
+    }
+
+    @Test
+    fun `DEF-05 - sin red obtenerJornadaAbierta usa la cache`() = runTest {
+        val colJornadas: CollectionReference = mockk()
+        val queryUser: Query = mockk()
+        val queryEstado: Query = mockk()
+        val vacio: QuerySnapshot = mockk()
+        every { firestore.collection(ColeccionOperativa.JORNADAS.valor) } returns colJornadas
+        every { colJornadas.whereEqualTo("userId", "usr-1") } returns queryUser
+        every { queryUser.whereEqualTo("estado", "abierta") } returns queryEstado
+        every { queryEstado.get(Source.SERVER) } returns Tasks.forException(IllegalStateException("offline"))
+        every { queryEstado.get(Source.CACHE) } returns Tasks.forResult(vacio)
+        every { vacio.documents } returns emptyList()
+
+        assertNull((repo.obtenerJornadaAbierta("usr-1") as AppResult.Success).data)
+        io.mockk.verify { queryEstado.get(Source.CACHE) }
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.WriteBatch
 import ec.silmay.app.data.sync.BitacoraPendientes
 import ec.silmay.app.data.sync.ConciliadorSincronizacion
 import ec.silmay.app.data.sync.PendienteSync
@@ -18,6 +19,7 @@ import ec.silmay.app.data.sync.ProgramadorSincronizacion
 import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.ColeccionOperativa
+import ec.silmay.app.domain.model.EscrituraIndice
 import ec.silmay.app.domain.model.MetadatosControl
 import io.mockk.every
 import io.mockk.mockk
@@ -73,6 +75,44 @@ class FirestoreRegistroOperativoRepositoryTest {
         every { cache.exists() } returns true
 
         repo = FirestoreRegistroOperativoRepository(firestore, bitacora, conciliador, programador)
+    }
+
+    @Test
+    fun `DEF-04 y DEF-05 - el registro y sus indices van en un solo lote atomico`() = runTest {
+        val lote: WriteBatch = mockk(relaxed = true)
+        val colIndice: CollectionReference = mockk()
+        val reserva: DocumentReference = mockk()
+        val liberacion: DocumentReference = mockk()
+        every { firestore.batch() } returns lote
+        every { lote.commit() } returns escrituraSinAcuse
+        every { firestore.collection("jornadaAbierta") } returns colIndice
+        every { colIndice.document("uid-op") } returns reserva
+        every { colIndice.document("uid-otro") } returns liberacion
+
+        val resultado = repo.guardarConIndices(
+            ColeccionOperativa.GASTOS, metadatos, mapOf("rubro" to "combustible"),
+            listOf(
+                EscrituraIndice("jornadaAbierta", "uid-op", mapOf("jornadaId" to metadatos.uuid)),
+                EscrituraIndice("jornadaAbierta", "uid-otro", null)
+            )
+        )
+
+        assertEquals(AppResult.Success(metadatos.uuid), resultado)
+        verify(exactly = 0) { documento.set(any()) }
+        verifyOrder {
+            lote.set(documento, any())
+            lote.set(reserva, mapOf("jornadaId" to metadatos.uuid))
+            lote.delete(liberacion)
+            lote.commit()
+            documento.get(Source.CACHE)
+        }
+        verify { bitacora.agregar(PendienteSync("uid-op", "gastos", metadatos.uuid, 1L)) }
+    }
+
+    @Test
+    fun `sin indices guardarConIndices escribe con set como siempre`() = runTest {
+        repo.guardarConIndices(ColeccionOperativa.GASTOS, metadatos, emptyMap(), emptyList())
+        verify(exactly = 1) { documento.set(any()) }
     }
 
     @Test

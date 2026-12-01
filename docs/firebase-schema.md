@@ -236,3 +236,10 @@ Registros que llegaron al servidor desde una cuenta dada de baja, con la zona ca
 - `estado` (string): `'pendiente'` (la revisión del contador llega en el Sprint 5).
 - `marcadoEn` (timestamp de servidor).
 
+
+### 2.15 Índices de unicidad `jornadaAbierta` y `cierresCajaDia` (DEF-04, DEF-05)
+Documentos de ID determinista que el móvil escribe **en el mismo lote** (`WriteBatch`) que el registro operativo. Si otro equipo (o la misma cuenta tras reinstalar la app) ya reservó el índice, las Security Rules rechazan el lote completo, y la conciliación lo muestra como rechazado. El registro conserva su UUID v4; el índice solo impide el duplicado.
+- **`jornadaAbierta/{userId}`** `{ jornadaId, userId }`: una sola jornada abierta por operador (HU-04 CA4, MSG-14). Lo crea la apertura (`jornadas` en estado `abierta` exige que el índice apunte a ella tras el lote) y lo borra el cierre (una jornada pasa a `cerrada` solo si el índice deja de apuntar a ella). No se puede borrar mientras su jornada siga abierta. Lectura: titular, supervisor de la zona de la jornada, admin y contador.
+- **`cierresCajaDia/{userId}_{fecha}`** `{ cierreId, userId, fecha, zona }`: un cierre de caja por operador y día operativo (HU-19 CA3). `cierresCaja` exige que el índice del día apunte al cierre tras el lote. Inmutable y sin borrado. Lectura: titular, supervisor de su zona, admin y contador.
+- Un reintento del mismo lote reescribe el índice idéntico (se acepta). Las jornadas abiertas o los cierres anteriores a estos índices no los tienen; el cierre de una jornada sin índice se acepta igual.
+- **Lecturas de control en el móvil:** jornada abierta, cierre del día, último cierre y despachos o gastos del día se consultan primero en el servidor (espera de 5 s) y, sin red, en la caché. Así una app reinstalada ve la jornada abierta y el saldo del día anterior.

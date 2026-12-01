@@ -60,15 +60,17 @@ class DespachoRepositoryImpl(
         if (doc.exists()) mapearDespacho(doc) else null
     }
 
-    /** Solo caché: incluye los despachos capturados sin red (el cierre de caja cuadra lo capturado). */
+    /**
+     * Servidor primero (DEF-04): tras reinstalar la app, la caché no tiene los despachos del
+     * día ya subidos. Los capturados sin red se incluyen igual (escrituras pendientes).
+     */
     override suspend fun listarDespachos(userId: String, desdeMillis: Long, hastaMillis: Long): AppResult<List<Despacho>> =
         consultar {
             firestore.collection(ColeccionOperativa.DESPACHOS.valor)
                 .whereEqualTo("userId", userId)
                 .whereGreaterThanOrEqualTo("fechaHora", Timestamp(Date(desdeMillis)))
                 .whereLessThan("fechaHora", Timestamp(Date(hastaMillis)))
-                .get(Source.CACHE)
-                .await()
+                .leerServidorPrimero()
                 .documents.filter { it.exists() }.map(::mapearDespacho)
         }
 

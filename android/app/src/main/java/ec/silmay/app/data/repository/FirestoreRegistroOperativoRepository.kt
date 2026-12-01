@@ -1,7 +1,9 @@
 package ec.silmay.app.data.repository
 
 import android.database.sqlite.SQLiteFullException
+import com.google.android.gms.tasks.Task
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -12,6 +14,7 @@ import ec.silmay.app.data.sync.ProgramadorSincronizacion
 import ec.silmay.app.domain.model.AppMessage
 import ec.silmay.app.domain.model.AppResult
 import ec.silmay.app.domain.model.ColeccionOperativa
+import ec.silmay.app.domain.model.EscrituraIndice
 import ec.silmay.app.domain.model.MetadatosControl
 import ec.silmay.app.domain.repository.RegistroOperativoRepository
 import kotlinx.coroutines.tasks.await
@@ -47,9 +50,35 @@ class FirestoreRegistroOperativoRepository(
         datos: Map<String, Any?>
     ): AppResult<String> {
         val referencia = firestore.collection(coleccion.valor).document(metadatos.uuid)
-        val documento = construirDocumento(metadatos, datos)
+        val escritura = referencia.set(construirDocumento(metadatos, datos))
+        return confirmar(coleccion, metadatos, referencia, escritura)
+    }
 
-        val escritura = referencia.set(documento)
+    override suspend fun guardarConIndices(
+        coleccion: ColeccionOperativa,
+        metadatos: MetadatosControl,
+        datos: Map<String, Any?>,
+        indices: List<EscrituraIndice>
+    ): AppResult<String> {
+        if (indices.isEmpty()) return guardar(coleccion, metadatos, datos)
+        val referencia = firestore.collection(coleccion.valor).document(metadatos.uuid)
+        // Un lote se persiste y se envía como una sola mutación: o entran todos o ninguno.
+        val lote = firestore.batch()
+        lote.set(referencia, construirDocumento(metadatos, datos))
+        for (indice in indices) {
+            val ref = firestore.collection(indice.coleccion).document(indice.id)
+            if (indice.datos == null) lote.delete(ref) else lote.set(ref, indice.datos)
+        }
+        return confirmar(coleccion, metadatos, referencia, lote.commit())
+    }
+
+    /** Confirma en la caché la escritura ya emitida y la registra para conciliarla. */
+    private suspend fun confirmar(
+        coleccion: ColeccionOperativa,
+        metadatos: MetadatosControl,
+        referencia: DocumentReference,
+        escritura: Task<Void>
+    ): AppResult<String> {
         return try {
             val enCache = referencia.get(Source.CACHE).await()
             if (!enCache.exists()) {

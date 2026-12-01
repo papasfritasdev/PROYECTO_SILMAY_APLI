@@ -296,7 +296,8 @@ service cloud.firestore {
         && validJornadaState(incoming())
         && revisionInicial()
         && incoming().procesada == false
-        && incoming().notificadaFalla == false;
+        && incoming().notificadaFalla == false
+        && (incoming().estado != 'abierta' || reservaJornadaAbierta(jornadaId));
 
       // Una jornada cerrada es inmutable desde el móvil; procesada/notificadaFalla
       // solo las cambia procesarJornada (Admin SDK).
@@ -308,9 +309,50 @@ service cloud.firestore {
           && incoming().syncedAtServer == request.time
           && revisionSiguiente()
           && validJornadaShape(incoming())
-          && validJornadaState(incoming()));
+          && validJornadaState(incoming())
+          && (incoming().estado == 'abierta' || !reservaJornadaAbierta(jornadaId)));
 
       allow delete: if false;
+    }
+
+    // =========================================================================
+    // 2.2.1 jornadaAbierta/{userId} — índice de unicidad (HU-04 CA4, MSG-14, DEF-05).
+    // Se escribe en el mismo lote que la jornada: la apertura lo crea y el cierre lo
+    // borra. Con un ID por operador, una segunda apertura (otro equipo, app reinstalada)
+    // choca con el índice existente y el lote completo se rechaza.
+    // =========================================================================
+    // Tras la escritura, el índice del operador apunta a esta jornada.
+    function reservaJornadaAbierta(jornadaId) {
+      return existsAfter(/databases/$(database)/documents/jornadaAbierta/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/jornadaAbierta/$(request.auth.uid)).data.jornadaId == jornadaId;
+    }
+
+    function titularDeIndice(userId) {
+      return isSignedIn()
+        && role() in ['operador', 'supervisor']
+        && userId == request.auth.uid;
+    }
+
+    match /jornadaAbierta/{userId} {
+      allow read: if titularDeIndice(userId) || isBackOffice()
+        || (isSupervisor() && exists(/databases/$(database)/documents/jornadas/$(resource.data.jornadaId))
+          && get(/databases/$(database)/documents/jornadas/$(resource.data.jornadaId)).data.zona == myZona());
+
+      allow create: if titularDeIndice(userId)
+        && incoming().keys().hasOnly(['jornadaId', 'userId'])
+        && incoming().userId == userId
+        && nonEmptyString(incoming().jornadaId)
+        && getAfter(/databases/$(database)/documents/jornadas/$(incoming().jornadaId)).data.userId == userId
+        && getAfter(/databases/$(database)/documents/jornadas/$(incoming().jornadaId)).data.estado == 'abierta';
+
+      // Reintento del mismo lote: el índice llega idéntico.
+      allow update: if titularDeIndice(userId) && incoming() == existing();
+
+      // Solo al cerrar la jornada que lo reservó (o si ya no existe: cierre de una jornada
+      // abierta antes de que existiera el índice).
+      allow delete: if titularDeIndice(userId)
+        && (resource == null
+          || getAfter(/databases/$(database)/documents/jornadas/$(existing().jornadaId)).data.estado == 'cerrada');
     }
 
     // =========================================================================
@@ -644,10 +686,37 @@ service cloud.firestore {
         && cierreCoherente(incoming())
         && controlSistemicoValido(incoming())
         && revisionInicial()
-        && pendingValidationOnCreate();
+        && pendingValidationOnCreate()
+        && reservaCierreDelDia(cierreId);
 
       // El cierre es inmutable desde el móvil; el contador lo valida (Sprint 5, HU-13).
       allow update: if isIdempotentRetry() || isValidValidationUpdate();
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 2.13.1 cierresCajaDia/{userId}_{fecha} — índice de unicidad (HU-19 CA3, DEF-04).
+    // Se crea en el mismo lote que el cierre; un segundo cierre del mismo día (otro
+    // equipo, app reinstalada) choca con el índice y el lote completo se rechaza.
+    // =========================================================================
+    function reservaCierreDelDia(cierreId) {
+      return existsAfter(/databases/$(database)/documents/cierresCajaDia/$(request.auth.uid + '_' + incoming().fecha))
+        && getAfter(/databases/$(database)/documents/cierresCajaDia/$(request.auth.uid + '_' + incoming().fecha)).data.cierreId == cierreId;
+    }
+
+    match /cierresCajaDia/{indiceId} {
+      allow read: if (isSignedIn() && existing().userId == request.auth.uid) || isBackOffice()
+        || (isSupervisor() && existing().zona == myZona());
+
+      allow create: if titularDeIndice(incoming().userId)
+        && incoming().keys().hasOnly(['cierreId', 'userId', 'fecha', 'zona'])
+        && indiceId == incoming().userId + '_' + incoming().fecha
+        && nonEmptyString(incoming().cierreId)
+        && getAfter(/databases/$(database)/documents/cierresCaja/$(incoming().cierreId)).data.userId == incoming().userId
+        && getAfter(/databases/$(database)/documents/cierresCaja/$(incoming().cierreId)).data.fecha == incoming().fecha
+        && getAfter(/databases/$(database)/documents/cierresCaja/$(incoming().cierreId)).data.zona == incoming().zona;
+
+      allow update: if titularDeIndice(existing().userId) && incoming() == existing();
       allow delete: if false;
     }
 
