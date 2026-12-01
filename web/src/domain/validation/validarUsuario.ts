@@ -44,12 +44,17 @@ export function validarUsuario(datos: DatosUsuario): CampoUsuario[] {
   return invalidos;
 }
 
-/** Normaliza el payload igual que el servidor (trim, email en minúsculas, teléfono sin separadores). */
+/**
+ * Normaliza el payload igual que el servidor (trim, email en minúsculas, teléfono sin separadores).
+ * Una contraseña vacía se omite: el SDK de Functions serializa `undefined` como `null`, y el
+ * servidor no debe recibir la clave cuando no se cambia la contraseña (DEF-01).
+ */
 export function normalizarUsuario(datos: DatosUsuario): DatosUsuario {
   const tipoLicencia = datos.tipoLicencia?.trim() ?? '';
-  const password = datos.password ?? '';
+  const { password: passwordOriginal, ...resto } = datos;
+  const password = passwordOriginal ?? '';
   return {
-    ...datos,
+    ...resto,
     nombres: datos.nombres.trim(),
     cedula: datos.cedula.trim(),
     telefono: datos.telefono.replace(/[\s-]/g, ''),
@@ -57,6 +62,6 @@ export function normalizarUsuario(datos: DatosUsuario): DatosUsuario {
     zonaAsignada: datos.zonaAsignada.trim(),
     cargo: datos.cargo.trim(),
     tipoLicencia: tipoLicencia.length > 0 ? tipoLicencia : null,
-    password: password.length > 0 ? password : undefined
+    ...(password.length > 0 ? { password } : {})
   };
 }

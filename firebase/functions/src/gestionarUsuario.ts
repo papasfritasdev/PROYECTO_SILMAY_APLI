@@ -20,7 +20,7 @@ export interface GestionarUsuarioData {
   cedula: string;
   telefono: string;
   email: string;
-  password?: string;
+  password?: string | null;
   rol: RolUsuario;
   tipoLicencia?: string | null;
   zonaAsignada: string;
@@ -91,7 +91,8 @@ function validarPayload(data: GestionarUsuarioData, esActualizacion: boolean): O
   const cargo = textoObligatorio(data.cargo, "cargo");
 
   const contrasenaObligatoria = !esActualizacion;
-  const contrasenaInformada = data.password !== undefined && data.password !== "";
+  // `null` (el SDK web serializa `undefined` así) equivale a no informada (DEF-01).
+  const contrasenaInformada = typeof data.password === "string" && data.password !== "";
   if ((contrasenaObligatoria || contrasenaInformada) && !esContrasenaValida(data.password)) {
     throw invalido(
       `La contraseña debe tener al menos ${LONGITUD_MINIMA_CONTRASENA} caracteres e incluir letras y números.`

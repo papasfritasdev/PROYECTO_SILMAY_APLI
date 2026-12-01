@@ -12,6 +12,7 @@ import {
   limpiarEmuladores,
   type InstanciaFirebase
 } from '../../test/emuladores';
+import { GuardarUsuarioUseCase } from '../../domain/usecase/GuardarUsuarioUseCase';
 import { FirebaseUsuariosRepository } from './FirebaseUsuariosRepository';
 
 let firebase: InstanciaFirebase;
@@ -93,6 +94,28 @@ describe('FirebaseUsuariosRepository + gestionarUsuario (emuladores)', () => {
 
     const usuarios = await esperarUsuarios((lista) => lista.some((u) => u.uid === creado.data && !u.estado));
     expect(usuarios.find((u) => u.uid === creado.data)?.estado).toBe(false);
+  });
+
+  it('DEF-01: el caso de uso edita el rol y da de baja sin contraseña nueva', async () => {
+    await iniciarComo('admin');
+    const creado = await repo.guardarUsuario(alta());
+    if (!creado.ok) throw new Error('alta fallida');
+    const casoDeUso = new GuardarUsuarioUseCase(repo);
+
+    const edicion = await casoDeUso.ejecutar(
+      alta({ uid: creado.data, rol: 'supervisor', password: '' }),
+      'otro-admin'
+    );
+    expect(edicion).toEqual({ ok: true, uid: creado.data });
+
+    const listado = await esperarUsuarios((lista) =>
+      lista.some((u) => u.uid === creado.data && u.rol === 'supervisor')
+    );
+    const editado = listado.find((u) => u.uid === creado.data);
+    if (!editado) throw new Error('usuario no listado');
+
+    expect(await casoDeUso.cambiarEstado(editado, false, 'otro-admin')).toEqual({ ok: true, uid: creado.data });
+    await esperarUsuarios((lista) => lista.some((u) => u.uid === creado.data && !u.estado));
   });
 
   it('un contador no puede gestionar usuarios: MSG-13', async () => {

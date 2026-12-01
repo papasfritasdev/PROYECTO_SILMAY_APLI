@@ -74,6 +74,9 @@ describe('normalizarUsuario', () => {
 
   it('omite la contraseña vacía para no cambiarla al editar', () => {
     expect(normalizarUsuario({ ...valido, uid: 'u1', password: '' }).password).toBeUndefined();
+    expect('password' in normalizarUsuario({ ...valido, uid: 'u1', password: '' })).toBe(false);
+    expect('password' in normalizarUsuario({ ...valido, uid: 'u1', password: undefined })).toBe(false);
+    expect(normalizarUsuario({ ...valido, uid: 'u1', password: 'Nueva2026' }).password).toBe('Nueva2026');
     expect(normalizarUsuario({ ...valido, tipoLicencia: ' Tipo G ' }).tipoLicencia).toBe('Tipo G');
   });
 });

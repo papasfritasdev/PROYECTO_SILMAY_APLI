@@ -183,6 +183,24 @@ describe("gestionarUsuario — integración con emuladores (HU-02)", () => {
     expect((await admin.firestore().doc(`jornadas/${jornadaId}`).get()).exists).toBe(true);
   });
 
+  it("DEF-01: password null (como lo serializa el SDK web) equivale a no cambiarla", async () => {
+    const { uid } = await wrapped(base(), contextoAdmin);
+
+    await wrapped(base({ uid, rol: "supervisor", password: null }), contextoAdmin);
+    await wrapped(base({ uid, rol: "supervisor", estado: false, password: null }), contextoAdmin);
+
+    const perfil = (await admin.firestore().doc(`usuarios/${uid}`).get()).data();
+    expect(perfil?.rol).toBe("supervisor");
+    expect(perfil?.estado).toBe(false);
+    expect((await admin.auth().getUser(uid)).customClaims?.role).toBe("supervisor");
+  });
+
+  it("DEF-01: una contraseña informada pero inválida se sigue rechazando al editar", async () => {
+    const { uid } = await wrapped(base(), contextoAdmin);
+    const error = await capturarError(wrapped(base({ uid, password: "corta" }), contextoAdmin));
+    expect(error.code).toBe("invalid-argument");
+  });
+
   it("CA3: un usuario dado de baja puede reactivarse", async () => {
     const { uid } = await wrapped(base(), contextoAdmin);
     await wrapped(base({ uid, estado: false, password: undefined }), contextoAdmin);
