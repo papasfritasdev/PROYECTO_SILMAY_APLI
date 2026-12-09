@@ -9,6 +9,7 @@ import ec.silmay.app.domain.model.Jornada
 import ec.silmay.app.domain.model.MotivoRevision
 import ec.silmay.app.domain.repository.CatalogoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
+import ec.silmay.app.domain.tiempo.CalculoTiempoConfiable
 import ec.silmay.app.domain.tiempo.RelojConfiable
 
 /**
@@ -97,7 +98,10 @@ class CerrarJornadaUseCase(
         val motivos = buildList {
             addAll(jornada.motivosRevision)
             CalculadoraJornada.evaluarCoherenciaHorometro(calculo, tolerancia).forEach { add(it.codigo) }
-            if (marca.sospechoso) add(MotivoRevision.RELOJ_SOSPECHOSO.codigo)
+            // DEF-03: tras reiniciar sin red, la hora de salida sale del reloj del teléfono.
+            if (marca.sospechoso || CalculoTiempoConfiable.perdioReferencia(jornada.controlTiempo, marca)) {
+                add(MotivoRevision.RELOJ_SOSPECHOSO.codigo)
+            }
         }.distinct()
 
         val cerrada = jornada.copy(

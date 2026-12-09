@@ -50,7 +50,8 @@ async function sembrarJornada(
   id: string,
   { maquinaId = "EX-01", inicial = 1000, delta = 7.5, extra = {} as Record<string, unknown> } = {}
 ): Promise<admin.firestore.DocumentReference> {
-  const inicio = Date.UTC(2026, 11, 11, 12);
+  // Fecha pasada: una hora posterior a la recepción en el servidor se marca hora-futura (DEF-03).
+  const inicio = Date.UTC(2026, 10, 11, 12);
   const ref = db().doc(`jornadas/${id}`);
   await ref.set({
     uuid: id,
@@ -170,6 +171,36 @@ describe("procesarJornada — integración", () => {
     // DEF-02: solo se acumulan brutas + tolerancia (8,2); 0,3 h quedan retenidas para revisión.
     expect(await horometro("EX-01")).toBe(1008.2);
     expect(validacion).toMatchObject({ deltaAcumulado: 8.2, deltaRetenido: 0.3 });
+  });
+
+  it("DEF-03: reinicio sin red y reloj +5 h — hora-futura con el updateTime real y tope hasta la recepción", async () => {
+    await sembrarMaquina("EX-01", 1000);
+    // Jornada real de 30 min; el teléfono sella la salida 5 h adelantada.
+    const inicio = Date.now() - 30 * 60_000;
+    const salida = Date.now() + 5 * HORA;
+    const brutas = Math.round(((salida - inicio) / HORA) * 10) / 10;
+    const ref = await sembrarJornada("j-1", {
+      delta: brutas,
+      extra: {
+        horaInicio: admin.firestore.Timestamp.fromMillis(inicio),
+        horaSalida: admin.firestore.Timestamp.fromMillis(salida),
+        createdAtClient: admin.firestore.Timestamp.fromMillis(inicio),
+        deducciones: [],
+        horasBrutas: brutas,
+        horasRestadas: 0,
+        horasEfectivas: brutas,
+        controlTiempo: { fuente: "servidor", elapsedRealtimeMs: 1, desfaseMs: 0, sospechoso: false },
+        controlTiempoCierre: { fuente: "dispositivo", elapsedRealtimeMs: 2, desfaseMs: null, sospechoso: false }
+      }
+    });
+
+    await disparar(ref);
+
+    const validacion = (await ref.get()).get("validacionServidor");
+    expect(validacion.motivos).toEqual(["reloj-sospechoso", "hora-futura"]);
+    // Verificables 0,5 h (inicio → recepción) + tolerancia 1 h: se acumulan 1,5 y el resto queda retenido.
+    expect(validacion.deltaAcumulado).toBe(1.5);
+    expect(await horometro("EX-01")).toBe(1001.5);
   });
 
   it("una jornada abierta no se procesa", async () => {

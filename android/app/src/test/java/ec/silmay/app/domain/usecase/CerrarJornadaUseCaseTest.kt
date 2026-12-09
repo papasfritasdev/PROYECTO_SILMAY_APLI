@@ -10,6 +10,7 @@ import ec.silmay.app.domain.model.ParametrosSistema
 import ec.silmay.app.domain.model.SeveridadFalla
 import ec.silmay.app.domain.repository.CatalogoRepository
 import ec.silmay.app.domain.repository.JornadaRepository
+import ec.silmay.app.domain.tiempo.FuenteTiempo
 import ec.silmay.app.domain.usecase.Fixtures.HORA
 import ec.silmay.app.domain.usecase.Fixtures.INICIO
 import io.mockk.coEvery
@@ -138,6 +139,27 @@ class CerrarJornadaUseCaseTest {
             listOf(MotivoRevision.HOROMETRO_AJUSTADO.codigo, MotivoRevision.RELOJ_SOSPECHOSO.codigo),
             cerrada.motivosRevision
         )
+    }
+
+    @Test
+    fun `DEF-03 - abierta con hora del servidor y cerrada sin ella (reinicio sin red) queda en revision`() = runTest {
+        conJornada(conAlmuerzo.copy(controlTiempo = Fixtures.marca(INICIO)))
+        reloj.fuente = FuenteTiempo.DISPOSITIVO
+
+        val cerrada = (useCase(CerrarJornadaParams("jornada-1", 1007.5)) as AppResult.Success).data
+
+        assertTrue(cerrada.requiereRevision)
+        assertEquals(listOf(MotivoRevision.RELOJ_SOSPECHOSO.codigo), cerrada.motivosRevision)
+    }
+
+    @Test
+    fun `DEF-03 - abierta y cerrada con el reloj del dispositivo coherente no se marca`() = runTest {
+        conJornada(conAlmuerzo.copy(controlTiempo = Fixtures.marca(INICIO, fuente = FuenteTiempo.DISPOSITIVO)))
+        reloj.fuente = FuenteTiempo.DISPOSITIVO
+
+        val cerrada = (useCase(CerrarJornadaParams("jornada-1", 1007.5)) as AppResult.Success).data
+
+        assertFalse(cerrada.requiereRevision)
     }
 
     @Test

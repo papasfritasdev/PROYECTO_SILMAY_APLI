@@ -169,7 +169,7 @@ class GestorSesionSegura(
         val marca = reloj.marcar()
         // Reloj atrasado a mano: no se puede confiar en el tiempo transcurrido.
         val atrasado = marca.millis < ultima - TOLERANCIA_RETROCESO_MS ||
-            (marca.fuente == FuenteTiempo.DISPOSITIVO && marca.sospechoso)
+            (marca.fuente == FuenteTiempo.DISPOSITIVO && marca.sospechoso && !marca.adelantado)
         if (atrasado || marca.millis - ultima > horas * MS_POR_HORA) return AppMessage.MSG_29
         return null
     }

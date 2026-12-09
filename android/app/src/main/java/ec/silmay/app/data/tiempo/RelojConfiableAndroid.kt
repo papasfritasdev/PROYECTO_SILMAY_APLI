@@ -6,6 +6,7 @@ import ec.silmay.app.domain.tiempo.AnclaTiempo
 import ec.silmay.app.domain.tiempo.CalculoTiempoConfiable
 import ec.silmay.app.domain.tiempo.MarcaTiempo
 import ec.silmay.app.domain.tiempo.RelojConfiable
+import ec.silmay.app.domain.tiempo.UltimaMarca
 
 /**
  * Reloj confiable de la app (HU-18 CA3). Guarda en disco el ancla de hora del servidor
@@ -26,21 +27,30 @@ class RelojConfiableAndroid(
         const val ANCLA_ELAPSED = "anclaElapsedMs"
         const val ANCLA_ARRANQUE = "anclaArranque"
         const val ULTIMA_MARCA = "ultimaMarcaMs"
+        const val ULTIMA_MARCA_ELAPSED = "ultimaMarcaElapsedMs"
+        const val ULTIMA_MARCA_ARRANQUE = "ultimaMarcaArranque"
     }
 
     @Synchronized
     override fun marcar(): MarcaTiempo {
+        val arranque = numeroArranque()
         val marca = CalculoTiempoConfiable.calcular(
             relojDispositivoMs = relojDispositivo(),
             elapsedRealtimeMs = elapsedRealtime(),
-            numeroArranque = numeroArranque(),
+            numeroArranque = arranque,
             ancla = leerAncla(),
-            ultimaMarcaMs = preferencias.getLong(ULTIMA_MARCA, -1L).takeIf { it >= 0L }
+            ultimaMarca = leerUltimaMarca()
         )
         // La última marca solo avanza: una marca sospechosa "en el pasado" no la retrocede.
+        // Un adelanto tampoco la mueve (DEF-03): si no, la marca siguiente tomaría la hora
+        // adelantada como base y el adelanto dejaría de detectarse.
         val ultima = preferencias.getLong(ULTIMA_MARCA, -1L)
-        if (marca.millis > ultima) {
-            preferencias.edit(commit = true) { putLong(ULTIMA_MARCA, marca.millis) }
+        if (marca.millis > ultima && !marca.adelantado) {
+            preferencias.edit(commit = true) {
+                putLong(ULTIMA_MARCA, marca.millis)
+                putLong(ULTIMA_MARCA_ELAPSED, marca.elapsedRealtimeMs)
+                putInt(ULTIMA_MARCA_ARRANQUE, arranque)
+            }
         }
         return marca
     }
@@ -53,6 +63,15 @@ class RelojConfiableAndroid(
             putLong(ANCLA_ELAPSED, elapsedRealtime())
             putInt(ANCLA_ARRANQUE, numeroArranque())
         }
+    }
+
+    fun leerUltimaMarca(): UltimaMarca? {
+        val millis = preferencias.getLong(ULTIMA_MARCA, -1L).takeIf { it >= 0L } ?: return null
+        return UltimaMarca(
+            millis = millis,
+            elapsedRealtimeMs = preferencias.getLong(ULTIMA_MARCA_ELAPSED, -1L).takeIf { it >= 0L },
+            numeroArranque = preferencias.getInt(ULTIMA_MARCA_ARRANQUE, -1).takeIf { it >= 0 }
+        )
     }
 
     fun leerAncla(): AnclaTiempo? {

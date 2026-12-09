@@ -189,6 +189,24 @@ class ConciliadorSincronizacionTest {
     }
 
     @Test
+    fun `OBS-08 - un rechazo avisa para revalidar la cuenta y una ronda sin rechazos no`() = runTest {
+        var avisos = 0
+        val c = conciliador().also { it.alDetectarRechazo = { avisos++ } }
+        bitacora.agregar(aceptado)
+        enServidor(aceptado, existe = true)
+        c.conciliar()
+        assertEquals(0, avisos)
+
+        bitacora.agregar(rechazado)
+        lecturaFalla(rechazado, PermisoDenegado())
+        c.conciliar()
+        assertEquals(1, avisos)
+        // El rechazo ya quedó auditado: la ronda siguiente no vuelve a avisar.
+        c.conciliar()
+        assertEquals(1, avisos)
+    }
+
+    @Test
     fun `error transitorio deja el pendiente para reintentar`() = runTest {
         bitacora.agregar(aceptado)
         lecturaFalla(aceptado, NoDisponible())

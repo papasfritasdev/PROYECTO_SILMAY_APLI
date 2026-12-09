@@ -23,7 +23,7 @@ Este documento especifica la lógica ejecutable, cálculos matemáticos, formato
 6. **Redondeo:** 1 decimal con empates al par (`kotlin.math.round` en el móvil; mismo criterio en `procesarJornada`).
 
 ### 1.3 Control sistémico de la jornada (HU-18, Sprint 4)
-- **Hora confiable:** inicio, pausas y salida los fija el sistema con la hora del servidor proyectada con el reloj monotónico del equipo. Si el reloj del teléfono difiere más de 5 min, o retrocede sin referencia del servidor, el registro se marca `reloj-sospechoso`.
+- **Hora confiable:** inicio, pausas y salida los fija el sistema con la hora del servidor proyectada con el reloj monotónico del equipo. Si el reloj del teléfono difiere más de 5 min, o retrocede sin referencia del servidor, el registro se marca `reloj-sospechoso`. Sin referencia también se marca si, en el mismo arranque, el reloj del teléfono avanzó más de 5 min por encima del reloj monotónico desde la marca anterior (adelanto), y si la jornada se abrió con la hora del servidor y una pausa o la salida ya no la tienen (reinicio sin red) (DEF-03).
 - **Horas restadas:** se registran con "Pausar"/"Reanudar"; $\text{duracionHoras} = \text{redondeo}_1(\text{fin} - \text{inicio})$. Las pausas de menos de 0,1 h se descartan.
 - **Horómetro inicial:** $\text{referencia} = \max(\text{maquinaria.horometroActual}, \text{último horómetro final local})$. Un valor distinto exige motivo y marca `horometro-ajustado`. El horómetro no retrocede: un valor menor que `maquinaria.horometroActual` se rechaza (MSG-35; entre ese valor y un cierre local mayor se acepta con motivo, para corregir un error de digitación), y uno mayor que $\text{referencia} + \text{topeAjusteHorometroHoras}$ (24 h por defecto) también (MSG-36) (DEF-02).
 - **Coherencia del motor (no bloquea, marca revisión):**
@@ -32,6 +32,8 @@ Este documento especifica la lógica ejecutable, cálculos matemáticos, formato
 - **Acumulación en la máquina (DEF-02):** `delta-supera-jornada` exige un motivo al cerrar (MSG-37). `procesarJornada` suma al horómetro de la máquina como máximo
   $$\Delta_\text{acumulado} = \min(\Delta\text{Horómetro}, \text{Horas Brutas} + \text{tol})$$
   y deja $\Delta_\text{retenido} = \Delta\text{Horómetro} - \Delta_\text{acumulado}$ pendiente de revisión. Se acumula sobre `maquinaria.horometroActual` y no sobre el horómetro inicial declarado, así que un salto declarado al abrir tampoco se suma.
+- **Hora en el futuro (DEF-03):** si `horaSalida` es más de 5 min posterior al momento en que el servidor recibió el cierre (`updateTime` del documento), o `horaInicio` lo es respecto de su creación (`createTime`), `procesarJornada` marca `hora-futura`. Con la salida en el futuro, el tope usa las horas hasta la recepción:
+  $$\Delta_\text{acumulado} = \min(\Delta\text{Horómetro}, \text{redondeo}_1(t_\text{recepción} - \text{horaInicio}) + \text{tol})$$
 
 ---
 

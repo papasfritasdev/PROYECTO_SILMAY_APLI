@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -39,7 +40,7 @@ class TareasAlConectarTest {
         every { red.estaConectado() } returns true
     }
 
-    private fun TestScope.tareas() = TareasAlConectar(
+    private fun TestScope.tareas(reloj: () -> Long = { ahora }) = TareasAlConectar(
         auth = auth,
         networkMonitor = red,
         alcance = backgroundScope,
@@ -48,8 +49,9 @@ class TareasAlConectarTest {
         actualizarCatalogos = { actualizaciones++; catalogosOk },
         revalidarSesion = { revalidaciones += it; orden += "revalidar" },
         alPerderSesion = { perdidas += it },
-        relojMonotonicoMs = { ahora },
-        intervaloMinimoMs = 600_000L
+        relojMonotonicoMs = reloj,
+        intervaloMinimoMs = 600_000L,
+        intervaloRevalidacionMs = 60_000L
     )
 
     @Test
@@ -129,5 +131,98 @@ class TareasAlConectarTest {
         oyente.captured.onAuthStateChanged(auth)
         runCurrent()
         assertEquals(listOf("op-1"), perdidas)
+    }
+
+    @Test
+    fun `OBS-08 - revalidar la cuenta respeta su intervalo salvo que se fuerce o cambie el usuario`() = runTest {
+        val t = tareas()
+        t.ejecutar(false) // el ciclo completo también cuenta como revalidación
+        ahora = 30_000L
+        assertFalse(t.revalidarCuenta(forzar = false))
+        assertTrue(t.revalidarCuenta(forzar = true))
+        ahora = 100_000L
+        assertTrue(t.revalidarCuenta(forzar = false))
+        every { usuario.uid } returns "op-2"
+        assertTrue(t.revalidarCuenta(forzar = false))
+        assertEquals(listOf("op-1", "op-1", "op-1", "op-2"), revalidaciones)
+        // Solo revalida: no fuerza el token del ancla ni descarga catálogos.
+        assertEquals(1, actualizaciones)
+        assertEquals(1, anclas.size)
+    }
+
+    @Test
+    fun `OBS-08 - sin red o sin sesion no revalida, y un error no cuenta para el intervalo`() = runTest {
+        every { red.estaConectado() } returns false
+        assertFalse(tareas().revalidarCuenta(true))
+        every { red.estaConectado() } returns true
+        var falla = true
+        val t = TareasAlConectar(
+            auth = auth, networkMonitor = red, alcance = backgroundScope,
+            obtenerHoraServidorMs = { null }, registrarAnclaHora = {}, actualizarCatalogos = { true },
+            revalidarSesion = { revalidaciones += it; if (falla) error("sin respuesta") },
+            relojMonotonicoMs = { ahora }
+        )
+        assertTrue(t.revalidarCuenta(false))
+        falla = false
+        assertTrue(t.revalidarCuenta(false))
+        assertEquals(2, revalidaciones.size)
+        every { auth.currentUser } returns null
+        assertFalse(t.revalidarCuenta(true))
+    }
+
+    @Test
+    fun `OBS-08 - en primer plano revalida al entrar y repite el ciclo cada 10 min hasta salir`() = runTest {
+        val t = tareas(reloj = { testScheduler.currentTime })
+        t.alCambiarVisibilidad(true)
+        runCurrent()
+        assertEquals(1, revalidaciones.size)
+        assertEquals(0, actualizaciones)
+
+        advanceTimeBy(600_001L)
+        assertEquals(2, revalidaciones.size)
+        assertEquals(1, actualizaciones)
+        advanceTimeBy(600_000L)
+        assertEquals(2, actualizaciones)
+
+        t.alCambiarVisibilidad(false)
+        advanceTimeBy(3_000_000L)
+        assertEquals(2, actualizaciones)
+    }
+
+    @Test
+    fun `OBS-08 - volver al primer plano antes de un minuto no repite la revalidacion`() = runTest {
+        val t = tareas(reloj = { testScheduler.currentTime })
+        t.alCambiarVisibilidad(true)
+        runCurrent()
+        t.alCambiarVisibilidad(false)
+        advanceTimeBy(30_000L)
+        t.alCambiarVisibilidad(true)
+        runCurrent()
+        assertEquals(1, revalidaciones.size)
+        t.alCambiarVisibilidad(false)
+    }
+
+    @Test
+    fun `OBS-08 - un rechazo del servidor revalida de inmediato aunque se haya revalidado hace poco`() = runTest {
+        val t = tareas()
+        t.ejecutar(false)
+        t.alRechazarEscritura()
+        runCurrent()
+        assertEquals(listOf("op-1", "op-1"), revalidaciones)
+    }
+
+    @Test
+    fun `OBS-08 - al recuperar la red dentro del intervalo del ciclo igual revalida la cuenta`() = runTest {
+        val enLinea = kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { red.esOnline } returns enLinea
+        every { auth.addAuthStateListener(any()) } returns Unit
+        val t = tareas()
+        t.ejecutar(false)
+        t.iniciar()
+        ahora = 120_000L // pasaron 2 min: el ciclo completo se omite, la revalidación no
+        enLinea.value = true
+        runCurrent()
+        assertEquals(listOf("op-1", "op-1"), revalidaciones)
+        assertEquals(1, actualizaciones)
     }
 }

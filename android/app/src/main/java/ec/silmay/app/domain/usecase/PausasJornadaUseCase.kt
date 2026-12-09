@@ -10,6 +10,7 @@ import ec.silmay.app.domain.model.MotivoRevision
 import ec.silmay.app.domain.model.SeveridadFalla
 import ec.silmay.app.domain.repository.JornadaRepository
 import ec.silmay.app.domain.sync.GeneradorUuid
+import ec.silmay.app.domain.tiempo.CalculoTiempoConfiable
 import ec.silmay.app.domain.tiempo.MarcaTiempo
 import ec.silmay.app.domain.tiempo.RelojConfiable
 
@@ -46,7 +47,7 @@ object ReglasPausa {
         deducciones.mapNotNull { if (it.enCurso) cerrar(it, finMillis) else it }
 
     fun conMotivoReloj(jornada: Jornada, marca: MarcaTiempo): List<String> =
-        if (marca.sospechoso) {
+        if (marca.sospechoso || CalculoTiempoConfiable.perdioReferencia(jornada.controlTiempo, marca)) {
             (jornada.motivosRevision + MotivoRevision.RELOJ_SOSPECHOSO.codigo).distinct()
         } else {
             jornada.motivosRevision

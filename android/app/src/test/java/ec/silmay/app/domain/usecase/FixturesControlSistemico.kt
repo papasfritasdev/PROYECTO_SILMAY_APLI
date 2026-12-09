@@ -25,8 +25,14 @@ internal object Fixtures {
         estado = true
     )
 
-    fun marca(millis: Long, sospechoso: Boolean = false) =
-        MarcaTiempo(millis, elapsedRealtimeMs = 1L, fuente = FuenteTiempo.SERVIDOR, desfaseMs = 0L, sospechoso = sospechoso)
+    fun marca(millis: Long, sospechoso: Boolean = false, fuente: FuenteTiempo = FuenteTiempo.SERVIDOR) =
+        MarcaTiempo(
+            millis,
+            elapsedRealtimeMs = 1L,
+            fuente = fuente,
+            desfaseMs = if (fuente == FuenteTiempo.SERVIDOR) 0L else null,
+            sospechoso = sospechoso
+        )
 
     fun jornadaAbierta(revision: Long = 1) = Jornada(
         uuid = "jornada-1",
@@ -53,8 +59,12 @@ internal object Fixtures {
 }
 
 /** Reloj controlable: cada marca devuelve el siguiente valor programado. */
-internal class RelojProgramado(var millis: Long = Fixtures.INICIO, var sospechoso: Boolean = false) : RelojConfiable {
-    override fun marcar(): MarcaTiempo = Fixtures.marca(millis, sospechoso)
+internal class RelojProgramado(
+    var millis: Long = Fixtures.INICIO,
+    var sospechoso: Boolean = false,
+    var fuente: FuenteTiempo = FuenteTiempo.SERVIDOR
+) : RelojConfiable {
+    override fun marcar(): MarcaTiempo = Fixtures.marca(millis, sospechoso, fuente)
 }
 
 /** Secuencia en memoria con registro de liberaciones. */

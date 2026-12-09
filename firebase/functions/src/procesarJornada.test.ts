@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { Timestamp } from "firebase-admin/firestore";
-import { DatosCierre, debeProcesarse, extraerCierre, milisegundos, planificarProcesamiento, redondear1, toleranciaDe } from "./procesarJornada";
+import {
+  DatosCierre,
+  MARGEN_HORA_FUTURA_MS,
+  debeProcesarse,
+  extraerCierre,
+  milisegundos,
+  planificarProcesamiento,
+  redondear1,
+  toleranciaDe
+} from "./procesarJornada";
 
 const HORA = 3_600_000;
 const INICIO = Date.UTC(2026, 11, 11, 12, 0, 0);
@@ -219,5 +228,63 @@ describe("HU-18 — control sistémico en el servidor", () => {
     expect(extraerCierre({ controlTiempoCierre: { sospechoso: true } }).relojSospechoso).toBe(true);
     expect(extraerCierre({ controlTiempo: { sospechoso: false }, horometroAjustado: true }).relojSospechoso).toBe(false);
     expect(extraerCierre({ horometroAjustado: true }).horometroAjustado).toBe(true);
+  });
+
+  it("DEF-03: abierta con la hora del servidor y cerrada con la del dispositivo es reloj sospechoso", () => {
+    expect(extraerCierre({ controlTiempo: { fuente: "servidor" }, controlTiempoCierre: { fuente: "dispositivo" } }).relojSospechoso)
+      .toBe(true);
+    expect(extraerCierre({ controlTiempo: { fuente: "dispositivo" }, controlTiempoCierre: { fuente: "dispositivo" } }).relojSospechoso)
+      .toBe(false);
+    expect(extraerCierre({ controlTiempo: { fuente: "servidor" }, controlTiempoCierre: { fuente: "servidor" } }).relojSospechoso)
+      .toBe(false);
+  });
+});
+
+describe("DEF-03 — hora en el futuro respecto de la recepción en el servidor", () => {
+  // Reinicio sin red y reloj +5 h: la jornada real duró 30 min, pero el teléfono sella 5,5 h.
+  const adelantado = (cambios: Partial<DatosCierre> = {}) =>
+    cierre({
+      horaSalidaMs: INICIO + 5.5 * HORA,
+      horometroFinal: 1005.5,
+      deducciones: [],
+      horasBrutas: 5.5,
+      horasRestadas: 0,
+      horasEfectivas: 5.5,
+      deltaHorometro: 5.5,
+      recibidaAperturaMs: INICIO + 1_000,
+      recibidoCierreMs: INICIO + 0.5 * HORA + 60_000,
+      ...cambios
+    });
+
+  it("marca hora-futura y limita la acumulación al tiempo hasta la recepción", () => {
+    const plan = planificarProcesamiento(adelantado(), 1000);
+    expect(plan.validacion.motivos).toEqual(["hora-futura"]);
+    // Verificables 0,5 h + tolerancia 1 = 1,5 acumulables; 4,0 retenidas.
+    expect(plan.validacion).toMatchObject({ deltaAcumulado: 1.5, deltaRetenido: 4, horometroMaquinaDespues: 1001.5 });
+  });
+
+  it("una salida dentro del margen de 5 min no se marca", () => {
+    const plan = planificarProcesamiento(
+      cierre({ recibidaAperturaMs: INICIO, recibidoCierreMs: INICIO + 8 * HORA - MARGEN_HORA_FUTURA_MS }),
+      1000
+    );
+    expect(plan.validacion.coherente).toBe(true);
+    expect(plan.horometroMaquinaNuevo).toBe(1007.5);
+  });
+
+  it("una sincronización tardía (recepción muy posterior) nunca es hora futura", () => {
+    const plan = planificarProcesamiento(cierre({ recibidaAperturaMs: INICIO + 30 * HORA, recibidoCierreMs: INICIO + 30 * HORA }), 1000);
+    expect(plan.validacion.coherente).toBe(true);
+  });
+
+  it("un inicio sellado después de crear el documento también se marca", () => {
+    const plan = planificarProcesamiento(cierre({ recibidaAperturaMs: INICIO - HORA, recibidoCierreMs: INICIO + 9 * HORA }), 1000);
+    expect(plan.validacion.motivos).toEqual(["hora-futura"]);
+    expect(plan.horometroMaquinaNuevo).toBe(1007.5);
+  });
+
+  it("sin tiempos de recepción (documentos previos) no cambia nada", () => {
+    expect(planificarProcesamiento(adelantado({ recibidaAperturaMs: null, recibidoCierreMs: undefined }), 1000).validacion.coherente)
+      .toBe(true);
   });
 });

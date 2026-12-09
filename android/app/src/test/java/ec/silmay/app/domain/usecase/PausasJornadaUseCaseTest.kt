@@ -8,6 +8,7 @@ import ec.silmay.app.domain.model.MotivoRevision
 import ec.silmay.app.domain.model.SeveridadFalla
 import ec.silmay.app.domain.repository.JornadaRepository
 import ec.silmay.app.domain.sync.GeneradorUuid
+import ec.silmay.app.domain.tiempo.FuenteTiempo
 import ec.silmay.app.domain.usecase.Fixtures.HORA
 import ec.silmay.app.domain.usecase.Fixtures.INICIO
 import io.mockk.coEvery
@@ -133,6 +134,14 @@ class PausasJornadaUseCaseTest {
         reloj.sospechoso = true
         val jornada = (pausar(PausarJornadaParams("jornada-1", Fixtures.almuerzo)) as AppResult.Success).data
         assertTrue(jornada.requiereRevision)
+        assertEquals(listOf(MotivoRevision.RELOJ_SOSPECHOSO.codigo), jornada.motivosRevision)
+    }
+
+    @Test
+    fun `DEF-03 - pausar sin la hora del servidor en una jornada abierta con ella marca revision`() = runTest {
+        conJornada(Fixtures.jornadaAbierta().copy(controlTiempo = Fixtures.marca(INICIO)))
+        reloj.fuente = FuenteTiempo.DISPOSITIVO
+        val jornada = (pausar(PausarJornadaParams("jornada-1", Fixtures.almuerzo)) as AppResult.Success).data
         assertEquals(listOf(MotivoRevision.RELOJ_SOSPECHOSO.codigo), jornada.motivosRevision)
     }
 }

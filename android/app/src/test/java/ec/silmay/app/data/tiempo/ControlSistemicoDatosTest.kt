@@ -53,6 +53,27 @@ class ControlSistemicoDatosTest {
     }
 
     @Test
+    fun `DEF-03 - sin ancla detecta un adelanto en el mismo arranque y no lo toma como base`() {
+        val prefs = PreferenciasEnMemoria()
+        val f = Fuentes(dispositivo = servidor, elapsed = 100_000L, arranque = 2)
+        assertFalse(reloj(prefs, f).marcar().sospechoso)
+        assertEquals(100_000L, prefs.valores[RelojConfiableAndroid.ULTIMA_MARCA_ELAPSED])
+
+        // 10 min después (monotónico) el teléfono marca 5 h más.
+        f.elapsed = 700_000L
+        f.dispositivo = servidor + 5 * 3_600_000L + 600_000L
+        val adelantada = reloj(prefs, f).marcar()
+        assertTrue(adelantada.sospechoso)
+        assertTrue(adelantada.adelantado)
+        assertEquals(servidor, prefs.valores[RelojConfiableAndroid.ULTIMA_MARCA])
+
+        // La siguiente marca con el reloj aún adelantado sigue siendo sospechosa.
+        f.elapsed = 1_300_000L
+        f.dispositivo += 600_000L
+        assertTrue(reloj(prefs, f).marcar().sospechoso)
+    }
+
+    @Test
     fun `secuencia del dispositivo correlativa, persistente y segura ante concurrencia`() {
         val prefs = PreferenciasEnMemoria()
         val secuencia = SecuenciaDispositivoPreferencias(prefs)

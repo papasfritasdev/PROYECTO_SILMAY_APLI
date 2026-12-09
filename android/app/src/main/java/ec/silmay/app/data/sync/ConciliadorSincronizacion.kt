@@ -55,6 +55,14 @@ class ConciliadorSincronizacion(
         const val REINTENTO_MAXIMO_MS = 15 * 60_000L
     }
 
+    /**
+     * OBS-08: se invoca cuando una conciliación encuentra escrituras rechazadas. Un rechazo
+     * suele ser la primera señal de una baja o revocación, así que la app revalida la cuenta
+     * en ese momento en lugar de esperar al intervalo de [TareasAlConectar].
+     */
+    @Volatile
+    var alDetectarRechazo: (() -> Unit)? = null
+
     private val solicitudes = Channel<Unit>(Channel.CONFLATED)
     private val iniciado = AtomicBoolean(false)
     private val exclusion = Mutex()
@@ -125,6 +133,7 @@ class ConciliadorSincronizacion(
 
         var quedanIndeterminados = false
         var confirmados = 0
+        var rechazados = 0
         for (pendiente in pendientes) {
             when (resolver(pendiente)) {
                 ResolucionPendiente.CONFIRMADO -> {
@@ -132,6 +141,7 @@ class ConciliadorSincronizacion(
                     confirmados++
                 }
                 ResolucionPendiente.RECHAZADO -> {
+                    rechazados++
                     val operacion = if (pendiente.esActualizacion) {
                         OperacionRechazada.UPDATE
                     } else {
@@ -153,6 +163,7 @@ class ConciliadorSincronizacion(
             }
         }
         if (confirmados > 0) bitacora.registrarSincronizacion(reloj.ahoraMillis())
+        if (rechazados > 0) alDetectarRechazo?.invoke()
         quedanIndeterminados
     }
 

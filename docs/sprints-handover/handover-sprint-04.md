@@ -444,12 +444,13 @@
 ---
 
 ### Arreglos posteriores a la QA manual (01/12/2026)
-Ramas apiladas sobre `feature/sp4-pruebas-manuales`, en este orden: `fix/hu02-edicion-sin-contrasena` → `fix/hu18-tope-horometro` → `fix/hu19-integridad-caja`. El detalle de cada arreglo está en [`registro-defectos-sprint-04.md`](registro-defectos-sprint-04.md).
+Ramas apiladas sobre `feature/sp4-pruebas-manuales`, en este orden: `fix/hu02-edicion-sin-contrasena` → `fix/hu18-tope-horometro` → `fix/hu19-integridad-caja` → `fix/hu18-reloj-y-revalidacion`. El detalle de cada arreglo está en [`registro-defectos-sprint-04.md`](registro-defectos-sprint-04.md).
 - **DEF-01** (web no editaba ni daba de baja sin contraseña): corregido en el cliente y en el servidor.
 - **DEF-02** (horómetro inflable): el servidor retiene el exceso (`deltaRetenido`), el cierre exige motivo (MSG-37) y la apertura no baja del oficial (MSG-35) ni salta más de 24 h (MSG-36, `parametros/sistema.topeAjusteHorometroHoras`).
 - **DEF-04 y DEF-05** (doble cierre de caja, saldo en 0 y dos jornadas abiertas): índices de unicidad `cierresCajaDia` y `jornadaAbierta` escritos en el mismo lote, más lecturas del servidor primero.
 - **Despliegue:** las reglas nuevas exigen el índice en el mismo lote, así que una app anterior a estos arreglos ya **no** puede abrir jornadas ni cerrar caja. Hay que desplegar las reglas y la app juntas.
-- **Pendiente:** aprobar MSG-35 a MSG-37 (D-8); DEF-02 (d), la bandeja web de revisión (HU-15); DEF-04 (c) y (d), continuidad del saldo y registros posteriores al cierre en el servidor; DEF-03 y OBS-08 siguen abiertos.
+- **DEF-03 y OBS-08** (08/12, `fix/hu18-reloj-y-revalidacion`, apilada sobre `fix/hu19-integridad-caja`): un reloj adelantado sin ancla se marca `reloj-sospechoso` (adelanto contra el reloj monotónico, o pérdida de la hora del servidor tras reiniciar). El servidor marca `hora-futura` y limita el tope del horómetro a las horas hasta la recepción. La cuenta se revalida al volver a la app, cada 10 min con ella abierta y en cuanto el servidor rechaza una escritura.
+- **Pendiente:** aprobar MSG-35 a MSG-37 (D-8); DEF-02 (d), la bandeja web de revisión (HU-15); DEF-04 (c) y (d), continuidad del saldo y registros posteriores al cierre en el servidor. Repetir a mano HO-07 y la prueba 12 del plan corto (OBS-08) con esta rama.
 
 ## 5. Puntos de integración y advertencias
 

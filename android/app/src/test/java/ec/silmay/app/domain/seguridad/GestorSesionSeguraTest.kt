@@ -27,9 +27,13 @@ class GestorSesionSeguraTest {
         override suspend fun borrar() { dato = null }
     }
 
-    private class Reloj(var millis: Long, var fuente: FuenteTiempo = FuenteTiempo.SERVIDOR, var sospechoso: Boolean = false) :
-        RelojConfiable {
-        override fun marcar() = MarcaTiempo(millis, 1L, fuente, 0L, sospechoso)
+    private class Reloj(
+        var millis: Long,
+        var fuente: FuenteTiempo = FuenteTiempo.SERVIDOR,
+        var sospechoso: Boolean = false,
+        var adelantado: Boolean = false
+    ) : RelojConfiable {
+        override fun marcar() = MarcaTiempo(millis, 1L, fuente, 0L, sospechoso, adelantado)
     }
 
     private val hora = 3_600_000L
@@ -132,6 +136,18 @@ class GestorSesionSeguraTest {
         // Hora del servidor con desfase del teléfono: la hora es confiable, se permite.
         reloj.fuente = FuenteTiempo.SERVIDOR
         assertNull(gestor.verificar())
+    }
+
+    @Test
+    fun `DEF-03 - un adelanto sin ancla no bloquea la captura (lo marca la jornada) pero el plazo sigue contando`() = runTest {
+        conPin()
+        reloj.fuente = FuenteTiempo.DISPOSITIVO
+        reloj.sospechoso = true
+        reloj.adelantado = true
+        reloj.millis = inicio + 5 * hora
+        assertNull(gestor.verificar())
+        reloj.millis = inicio + 73 * hora
+        assertEquals(AppMessage.MSG_29, gestor.verificar())
     }
 
     @Test

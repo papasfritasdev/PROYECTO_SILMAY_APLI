@@ -15,6 +15,9 @@ import { FieldValue } from "firebase-admin/firestore";
  *     (DEF-02), solo se acumula ese tope y el exceso queda retenido (`deltaRetenido`)
  *     hasta que un supervisor lo revise: un horómetro inflado no altera el oficial. La jornada se relee dentro de la transacción,
  *     así una reentrega del evento nunca acumula dos veces (idempotencia).
+ *  3. DEF-03: una hora de inicio o salida posterior al momento en que el servidor recibió
+ *     la escritura (`createTime`/`updateTime` del documento) solo puede venir de un reloj
+ *     adelantado: se marca `hora-futura` y el tope de acumulación usa la hora de recepción.
  *
  * Diferido al Sprint 5 (HU-10/HU-11): notificaciones de falla crítica y de mantenimiento
  * y el cambio de `maquinaria.estado`.
@@ -43,7 +46,12 @@ export type MotivoRevision =
   | "delta-supera-jornada"
   | "delta-inferior-a-horas-efectivas"
   | "reloj-sospechoso"
-  | "horometro-ajustado";
+  | "horometro-ajustado"
+  // DEF-03: sello de hora posterior a la recepción en el servidor.
+  | "hora-futura";
+
+/** Margen para la deriva normal del reloj antes de considerar una hora "futura" (DEF-03). */
+export const MARGEN_HORA_FUTURA_MS = 5 * 60_000;
 
 /** Tolerancia por defecto Δ horómetro vs horas (HU-18 CA2), en horas. */
 export const TOLERANCIA_HOROMETRO_POR_DEFECTO = 1.0;
@@ -63,6 +71,10 @@ export interface DatosCierre {
   relojSospechoso: boolean;
   /** El operador declaró un horómetro inicial distinto al de referencia (HU-18 CA1). */
   horometroAjustado: boolean;
+  /** Hora del servidor al crear el documento (`createTime`), si se conoce (DEF-03). */
+  recibidaAperturaMs?: number | null;
+  /** Hora del servidor de la última escritura, la del cierre (`updateTime`) (DEF-03). */
+  recibidoCierreMs?: number | null;
 }
 
 export interface ValidacionServidor {
@@ -173,8 +185,21 @@ export function planificarProcesamiento(
   if (cierre.relojSospechoso) motivos.push("reloj-sospechoso");
   if (cierre.horometroAjustado) motivos.push("horometro-ajustado");
 
+  // DEF-03: un sello posterior a su recepción en el servidor viene de un reloj adelantado.
+  const recibidaApertura = cierre.recibidaAperturaMs ?? null;
+  const recibidoCierre = cierre.recibidoCierreMs ?? null;
+  const salidaFutura = recibidoCierre !== null && horaSalidaMs > recibidoCierre + MARGEN_HORA_FUTURA_MS;
+  const inicioFuturo = recibidaApertura !== null && horaInicioMs > recibidaApertura + MARGEN_HORA_FUTURA_MS;
+  if (salidaFutura || inicioFuturo) motivos.push("hora-futura");
+  // El tope de acumulación se calcula hasta la recepción: el adelanto no agranda el tope.
+  const horasVerificables = salidaFutura
+    ? Math.max(0, redondear1((recibidoCierre - horaInicioMs) / MS_POR_HORA))
+    : horasBrutas;
+
   // DEF-02: el desgaste acumulable nunca supera el tiempo transcurrido (+ tolerancia).
-  const deltaAcumulable = deltaHorometro > 0 ? Math.min(deltaHorometro, redondear1(horasBrutas + toleranciaHoras)) : 0;
+  const deltaAcumulable = deltaHorometro > 0
+    ? Math.min(deltaHorometro, redondear1(horasVerificables + toleranciaHoras))
+    : 0;
   const deltaAcumulado = horasBrutas > 0 ? redondear1(deltaAcumulable) : 0;
   const deltaRetenido = redondear1(Math.max(0, deltaHorometro) - deltaAcumulado);
 
@@ -238,7 +263,10 @@ export function extraerCierre(datos: admin.firestore.DocumentData): DatosCierre 
     horasRestadas: datos.horasRestadas,
     horasEfectivas: datos.horasEfectivas,
     deltaHorometro: datos.deltaHorometro,
-    relojSospechoso: datos.controlTiempo?.sospechoso === true || datos.controlTiempoCierre?.sospechoso === true,
+    relojSospechoso: datos.controlTiempo?.sospechoso === true ||
+      datos.controlTiempoCierre?.sospechoso === true ||
+      // DEF-03: abierta con la hora del servidor y cerrada sin ella (reinicio sin red).
+      (datos.controlTiempo?.fuente === "servidor" && datos.controlTiempoCierre?.fuente === "dispositivo"),
     horometroAjustado: datos.horometroAjustado === true
   };
 }
@@ -267,7 +295,12 @@ export async function procesarCierre(
       ? numero(maquina.get("horometroActual")) ?? numero(maquina.get("horometroBase")) ?? 0
       : null;
 
-    const plan = planificarProcesamiento(extraerCierre(datos), horometroMaquina, toleranciaDe(parametros.data()));
+    const cierre: DatosCierre = {
+      ...extraerCierre(datos),
+      recibidaAperturaMs: milisegundos(jornada.createTime),
+      recibidoCierreMs: milisegundos(jornada.updateTime)
+    };
+    const plan = planificarProcesamiento(cierre, horometroMaquina, toleranciaDe(parametros.data()));
 
     tx.update(jornadaRef, {
       procesada: true,
